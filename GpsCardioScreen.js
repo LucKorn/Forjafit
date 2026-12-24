@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert, Modal,
+  View, Text, TouchableOpacity, ScrollView, StyleSheet, Alert,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Icons from 'lucide-react-native';
@@ -12,8 +12,6 @@ const PlayIcon = Icons.Play || View;
 const PauseIcon = Icons.Pause || View;
 const StopIcon = Icons.Square || View;
 const LayersIcon = Icons.Layers || View;
-const MaximizeIcon = Icons.Maximize2 || View;
-const XIcon = Icons.X || View;
 
 let KeepAwakeMod = null;
 try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
@@ -49,8 +47,9 @@ const buildMapHtml = (coords, satellite) => {
   const tileUrl = satellite
     ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
     : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-attribution{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:true}).setView([${c.latitude},${c.longitude}],15);L.tileLayer('${tileUrl}',{maxZoom:19}).addTo(map);if(coords.length){const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){const poly=L.polyline(ll,{color:'#f97316',weight:5}).addTo(map);map.fitBounds(poly.getBounds(),{padding:[24,24]});}}</script></body></html>`;
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-attribution,.leaflet-control-zoom{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:false}).setView([${c.latitude},${c.longitude}],16);L.tileLayer('${tileUrl}',{maxZoom:19}).addTo(map);if(coords.length){const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){const poly=L.polyline(ll,{color:'#f97316',weight:5}).addTo(map);map.fitBounds(poly.getBounds(),{padding:[40,40]});}}</script></body></html>`;
 };
+
 export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, onCancel }) {
   const watchSubRef = useRef(null);
   const lastPointRef = useRef(null);
@@ -60,8 +59,7 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
 
   const [status, setStatus] = useState('idle');
   const [satellite, setSatellite] = useState(true);
-  const [fullMapOpen, setFullMapOpen] = useState(false);
-  const [showSplits, setShowSplits] = useState(true);
+  const [showSplits, setShowSplits] = useState(false);
   const [interruptions, setInterruptions] = useState(0);
   const [routeCoords, setRouteCoords] = useState([]);
   const [elevationPoints, setElevationPoints] = useState([]);
@@ -127,7 +125,12 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
         if (!c || (c.accuracy && c.accuracy > 25)) return;
         const pt = { latitude: c.latitude, longitude: c.longitude };
         if (lastPointRef.current) {
-          const step = haversineMeters(lastPointRef.current.latitude, lastPointRef.current.longitude, pt.latitude, pt.longitude);
+          const step = haversineMeters(
+            lastPointRef.current.latitude,
+            lastPointRef.current.longitude,
+            pt.latitude,
+            pt.longitude
+          );
           if (step < 1.5 || step > 150) return;
           setDistanceMeters((prev) => {
             const total = prev + step;
@@ -192,36 +195,63 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
       volumeKg: 0,
       distanceKm: Number(distanceKm.toFixed(2)),
       durationMin: Math.max(1, Math.round(elapsedSec / 60)),
-      elapsedSec, avgPace: formatPace(avgPaceSecPerKm), avgSpeedKmh: Number(avgSpeedKmh.toFixed(1)),
-      elevationGain: Math.round(elevGain), elevationLoss: Math.round(elevLoss),
-      caloriesActive, caloriesTotal, weightUsedKg: safeWeight, interruptions, splits, routeCoords, elevationPoints,
+      elapsedSec,
+      avgPace: formatPace(avgPaceSecPerKm),
+      avgSpeedKmh: Number(avgSpeedKmh.toFixed(1)),
+      elevationGain: Math.round(elevGain),
+      elevationLoss: Math.round(elevLoss),
+      caloriesActive,
+      caloriesTotal,
+      weightUsedKg: safeWeight,
+      interruptions,
+      splits,
+      routeCoords,
+      elevationPoints,
       summaryText: `${distanceKm.toFixed(2).replace('.', ',')} km • ${formatHMS(elapsedSec)} • ${formatPace(avgPaceSecPerKm)}`,
     });
   };
 
   const elevBars = useMemo(() => {
     const pts = elevationPoints.length ? elevationPoints : [40, 44, 48, 52, 46, 42];
-    const minE = Math.min(...pts), maxE = Math.max(...pts), span = Math.max(1, maxE - minE);
+    const minE = Math.min(...pts);
+    const maxE = Math.max(...pts);
+    const span = Math.max(1, maxE - minE);
     const sampled = pts.length > 36 ? pts.filter((_, i) => i % Math.ceil(pts.length / 36) === 0) : pts;
-    return { minE: Math.round(minE), maxE: Math.round(maxE), bars: sampled.map((v) => Math.max(12, Math.round(((v - minE) / span) * 100))) };
+    return {
+      minE: Math.round(minE),
+      maxE: Math.round(maxE),
+      bars: sampled.map((v) => Math.max(12, Math.round(((v - minE) / span) * 100))),
+    };
   }, [elevationPoints]);
 
   const mapHtml = useMemo(() => buildMapHtml(routeCoords, satellite), [routeCoords.length, satellite]);
+
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.headerBtn} onPress={onCancel}>
-          <BackIcon size={18} color={COLORS.text} /><Text style={styles.headerBtnText}>Voltar</Text>
+      <WebView
+        originWhitelist={['*']}
+        source={{ html: mapHtml }}
+        style={StyleSheet.absoluteFillObject}
+        javaScriptEnabled
+        domStorageEnabled
+      />
+
+      <View style={styles.topOverlay} pointerEvents="box-none">
+        <TouchableOpacity style={styles.glassBtn} onPress={onCancel}>
+          <BackIcon size={18} color="#fff" />
+          <Text style={styles.glassBtnText}>Voltar</Text>
         </TouchableOpacity>
-        <View style={styles.brandRow}>
-          <Text style={styles.brandForja}>Forja</Text><Text style={styles.brandFit}>Fit</Text>
+        <View style={styles.brandPill}>
+          <Text style={styles.brandForja}>Forja</Text>
+          <Text style={styles.brandFit}>Fit</Text>
         </View>
-        <TouchableOpacity style={styles.headerBtn} onPress={() => setFullMapOpen(true)}>
-          <MaximizeIcon size={14} color={COLORS.text} /><Text style={styles.headerBtnText}>Ampliar</Text>
+        <TouchableOpacity style={styles.glassBtn} onPress={() => setSatellite((s) => !s)}>
+          <LayersIcon size={14} color="#fff" />
+          <Text style={styles.glassBtnText}>{satellite ? 'Ruas' : 'Satélite'}</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <View style={styles.bottomOverlay} pointerEvents="box-none">
         {status === 'finished' && (
           <View style={styles.doneBanner}>
             <Text style={styles.doneTitle}>✓ Caminhada concluída!</Text>
@@ -229,30 +259,37 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
           </View>
         )}
 
-        <View style={styles.mapWrap}>
-          <WebView originWhitelist={['*']} source={{ html: mapHtml }} style={styles.map} javaScriptEnabled domStorageEnabled />
-          <TouchableOpacity style={styles.mapTypeBtn} onPress={() => setSatellite((s) => !s)}>
-            <LayersIcon size={13} color="#fff" />
-            <Text style={styles.mapTypeText}>{satellite ? 'Ruas' : 'Satélite'}</Text>
-          </TouchableOpacity>
-        </View>
-
         <View style={styles.grid}>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Distância</Text><Text style={[styles.metricValue, { color: COLORS.orange }]}>{distanceKm.toFixed(2).replace('.', ',')} km</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Tempo ativo</Text><Text style={styles.metricValue}>{formatHMS(elapsedSec)}</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Pace médio</Text><Text style={styles.metricValue}>{formatPace(avgPaceSecPerKm)}</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Ganho elevação</Text><Text style={[styles.metricValue, { color: '#4ade80' }]}>+{Math.round(elevGain)} m</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Perda elevação</Text><Text style={[styles.metricValue, { color: '#facc15' }]}>-{Math.round(elevLoss)} m</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Vel. média</Text><Text style={styles.metricValue}>{avgSpeedKmh.toFixed(1).replace('.', ',')} km/h</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Calorias ativas</Text><Text style={[styles.metricValue, { color: COLORS.orange }]}>{caloriesActive} kcal</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Calorias totais</Text><Text style={styles.metricValue}>{caloriesTotal} kcal</Text></View>
-          <View style={styles.metricCard}><Text style={styles.metricLabel}>Peso usado</Text><Text style={styles.metricValue}>{safeWeight} kg</Text></View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Distância</Text>
+            <Text style={[styles.metricValue, { color: COLORS.orange }]}>{distanceKm.toFixed(2).replace('.', ',')} km</Text>
+          </View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Tempo ativo</Text>
+            <Text style={styles.metricValue}>{formatHMS(elapsedSec)}</Text>
+          </View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Pace médio</Text>
+            <Text style={styles.metricValue}>{formatPace(avgPaceSecPerKm)}</Text>
+          </View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Vel. média</Text>
+            <Text style={styles.metricValue}>{avgSpeedKmh.toFixed(1).replace('.', ',')} km/h</Text>
+          </View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Elevação</Text>
+            <Text style={[styles.metricValue, { color: '#4ade80' }]}>+{Math.round(elevGain)} / -{Math.round(elevLoss)}m</Text>
+          </View>
+          <View style={styles.glassCard}>
+            <Text style={styles.metricLabel}>Calorias</Text>
+            <Text style={[styles.metricValue, { color: COLORS.orange }]}>{caloriesActive} / {caloriesTotal} kcal</Text>
+          </View>
         </View>
 
-        <View style={styles.panelCard}>
+        <View style={styles.glassPanel}>
           <View style={styles.elevHeader}>
-            <Text style={styles.panelTitle}>Perfil de elevação (estimado)</Text>
-            <Text style={styles.elevBounds}>{elevBars.minE}m – {elevBars.maxE}m</Text>
+            <Text style={styles.panelTitle}>Elevação</Text>
+            <Text style={styles.elevBounds}>{elevBars.minE}m – {elevBars.maxE}m • {safeWeight} kg</Text>
           </View>
           <View style={styles.elevChart}>
             {elevBars.bars.map((pct, i) => <View key={i} style={[styles.elevBar, { height: `${pct}%` }]} />)}
@@ -260,86 +297,118 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
         </View>
 
         {showSplits && (
-          <View style={styles.panelCard}>
-            <Text style={styles.panelTitle}>Parciais por quilômetro</Text>
-            <View style={styles.splitHeader}>
-              <Text style={[styles.splitTh, { flex: 1 }]}>Parcial</Text>
-              <Text style={[styles.splitTh, { flex: 1, textAlign: 'center' }]}>Tempo</Text>
-              <Text style={[styles.splitTh, { flex: 1, textAlign: 'right' }]}>Pace</Text>
-            </View>
-            {splits.length === 0 ? (
-              <Text style={styles.emptySplits}>As parciais aparecem a cada 1 km concluído.</Text>
-            ) : splits.map((sp) => (
-              <View key={`km-${sp.km}`} style={styles.splitRow}>
-                <Text style={[styles.splitTd, { flex: 1 }]}>Km {sp.km}</Text>
-                <Text style={[styles.splitTd, { flex: 1, textAlign: 'center' }]}>{formatHMS(sp.timeSec)}</Text>
-                <Text style={[styles.splitTd, { flex: 1, textAlign: 'right' }]}>{sp.paceStr}</Text>
-              </View>
-            ))}
+          <View style={styles.glassPanel}>
+            <Text style={styles.panelTitle}>Parciais por km</Text>
+            <ScrollView style={{ maxHeight: 110 }}>
+              {splits.length === 0 ? (
+                <Text style={styles.emptySplits}>As parciais aparecem a cada 1 km concluído.</Text>
+              ) : splits.map((sp) => (
+                <View key={`km-${sp.km}`} style={styles.splitRow}>
+                  <Text style={styles.splitTd}>Km {sp.km}</Text>
+                  <Text style={styles.splitTd}>{formatHMS(sp.timeSec)}</Text>
+                  <Text style={styles.splitTd}>{sp.paceStr}</Text>
+                </View>
+              ))}
+            </ScrollView>
           </View>
         )}
 
         <View style={styles.actionsRow}>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => setShowSplits((v) => !v)}>
-            <Text style={styles.secondaryBtnText}>{showSplits ? 'Ocultar parciais' : 'Mostrar parciais'}</Text>
+          <TouchableOpacity style={styles.glassBtn} onPress={() => setShowSplits((v) => !v)}>
+            <Text style={styles.glassBtnText}>{showSplits ? 'Ocultar km' : 'Parciais'}</Text>
           </TouchableOpacity>
-          {status === 'idle' && <TouchableOpacity style={styles.primaryBtn} onPress={startTracking}><PlayIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Iniciar GPS</Text></TouchableOpacity>}
-          {status === 'tracking' && <><TouchableOpacity style={styles.pauseBtn} onPress={pauseTracking}><PauseIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Pausar</Text></TouchableOpacity><TouchableOpacity style={styles.stopBtn} onPress={finishTracking}><StopIcon size={15} color="#fff" /><Text style={styles.primaryBtnText}>Encerrar</Text></TouchableOpacity></>}
-          {status === 'paused' && <><TouchableOpacity style={styles.primaryBtn} onPress={startTracking}><PlayIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Retomar</Text></TouchableOpacity><TouchableOpacity style={styles.stopBtn} onPress={finishTracking}><StopIcon size={15} color="#fff" /><Text style={styles.primaryBtnText}>Encerrar</Text></TouchableOpacity></>}
-          {status === 'finished' && <TouchableOpacity style={styles.primaryBtn} onPress={saveAndExit}><Text style={styles.primaryBtnText}>Salvar no histórico</Text></TouchableOpacity>}
+          {status === 'idle' && (
+            <TouchableOpacity style={styles.primaryBtn} onPress={startTracking}>
+              <PlayIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Iniciar GPS</Text>
+            </TouchableOpacity>
+          )}
+          {status === 'tracking' && (
+            <>
+              <TouchableOpacity style={styles.pauseBtn} onPress={pauseTracking}>
+                <PauseIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Pausar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.stopBtn} onPress={finishTracking}>
+                <StopIcon size={15} color="#fff" /><Text style={styles.primaryBtnText}>Encerrar</Text>
+              </TouchableOpacity>
+            </>
+          )}
+          {status === 'paused' && (
+            <>
+              <TouchableOpacity style={styles.primaryBtn} onPress={startTracking}>
+                <PlayIcon size={16} color="#fff" /><Text style={styles.primaryBtnText}>Retomar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.stopBtn} onPress={finishTracking}>
+                <StopIcon size={15} color="#fff" /><Text style={styles.primaryBtnText}>Encerrar</Text>
+              </TouchableOpacity>
+            </>
+          )}
+          {status === 'finished' && (
+            <TouchableOpacity style={styles.primaryBtn} onPress={saveAndExit}>
+              <Text style={styles.primaryBtnText}>Salvar no histórico</Text>
+            </TouchableOpacity>
+          )}
         </View>
-      </ScrollView>
-
-      <Modal visible={fullMapOpen} animationType="slide">
-        <View style={styles.fullMapContainer}>
-          <WebView originWhitelist={['*']} source={{ html: mapHtml }} style={StyleSheet.absoluteFillObject} javaScriptEnabled domStorageEnabled />
-          <TouchableOpacity style={styles.closeFullMapBtn} onPress={() => setFullMapOpen(false)}>
-            <XIcon size={20} color="#fff" /><Text style={styles.headerBtnText}>Fechar mapa</Text>
-          </TouchableOpacity>
-        </View>
-      </Modal>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.bg },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12, backgroundColor: COLORS.card, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  headerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: COLORS.cardElevated, borderWidth: 1, borderColor: COLORS.borderLight, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
-  headerBtnText: { color: COLORS.text, fontSize: 12, fontWeight: '700' },
-  brandRow: { flexDirection: 'row', alignItems: 'baseline' },
-  brandForja: { color: COLORS.text, fontSize: 20, fontWeight: '900', letterSpacing: 1 },
-  brandFit: { color: COLORS.orange, fontSize: 20, fontWeight: '900', letterSpacing: 1 },
-  scrollContent: { padding: 12, paddingBottom: 32 },
-  doneBanner: { backgroundColor: 'rgba(16,185,129,0.14)', borderWidth: 1, borderColor: COLORS.green, borderRadius: 12, padding: 12, marginBottom: 10 },
-  doneTitle: { color: '#4ade80', fontSize: 16, fontWeight: '900' },
-  doneSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
-  mapWrap: { height: 270, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.borderLight, marginBottom: 12 },
-  map: { flex: 1 },
-  mapTypeBtn: { position: 'absolute', right: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(17,24,39,0.92)', borderWidth: 1, borderColor: COLORS.borderLight, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10 },
-  mapTypeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  metricCard: { width: '31.5%', backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 10 },
-  metricLabel: { color: COLORS.textMuted, fontSize: 10, fontWeight: '700' },
-  metricValue: { color: COLORS.text, fontSize: 14, fontWeight: '900', marginTop: 4 },
-  panelCard: { backgroundColor: COLORS.card, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, padding: 12, marginBottom: 12 },
-  elevHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  panelTitle: { color: COLORS.text, fontSize: 14, fontWeight: '800' },
-  elevBounds: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '700' },
-  elevChart: { height: 64, flexDirection: 'row', alignItems: 'flex-end', gap: 3, paddingTop: 6 },
-  elevBar: { flex: 1, backgroundColor: '#22c55e', borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  splitHeader: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: COLORS.border, paddingBottom: 6, marginBottom: 6 },
-  splitTh: { color: COLORS.textMuted, fontSize: 11, fontWeight: '800' },
-  splitRow: { flexDirection: 'row', paddingVertical: 6 },
-  splitTd: { color: COLORS.text, fontSize: 13, fontWeight: '700' },
-  emptySplits: { color: COLORS.textSecondary, fontSize: 12, paddingVertical: 6 },
-  actionsRow: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' },
-  secondaryBtn: { backgroundColor: COLORS.cardElevated, borderWidth: 1, borderColor: COLORS.borderLight, paddingVertical: 13, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  secondaryBtnText: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
-  primaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.orange, paddingVertical: 13, paddingHorizontal: 14, borderRadius: 12 },
-  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#d97706', paddingVertical: 13, borderRadius: 12 },
-  stopBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#dc2626', paddingVertical: 13, borderRadius: 12 },
+  container: { flex: 1, backgroundColor: '#0b0f17' },
+  topOverlay: {
+    position: 'absolute', top: 14, left: 12, right: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  bottomOverlay: {
+    position: 'absolute', left: 10, right: 10, bottom: 14,
+  },
+  glassBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: 'rgba(11, 15, 23, 0.52)',
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.22)',
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12,
+  },
+  glassBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  brandPill: {
+    flexDirection: 'row', alignItems: 'baseline',
+    backgroundColor: 'rgba(11, 15, 23, 0.52)',
+    borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12,
+  },
+  brandForja: { color: '#fff', fontSize: 17, fontWeight: '900', letterSpacing: 1 },
+  brandFit: { color: COLORS.orange, fontSize: 17, fontWeight: '900', letterSpacing: 1 },
+  doneBanner: {
+    backgroundColor: 'rgba(16, 185, 129, 0.25)',
+    borderWidth: 1, borderColor: '#22c55e',
+    borderRadius: 12, padding: 10, marginBottom: 8,
+  },
+  doneTitle: { color: '#4ade80', fontSize: 15, fontWeight: '900' },
+  doneSub: { color: '#e5e7eb', fontSize: 12, marginTop: 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6, marginBottom: 8 },
+  glassCard: {
+    width: '32%',
+    backgroundColor: 'rgba(11, 15, 23, 0.52)',
+    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.18)',
+    padding: 8,
+  },
+  metricLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 10, fontWeight: '700' },
+  metricValue: { color: '#fff', fontSize: 13, fontWeight: '900', marginTop: 2 },
+  glassPanel: {
+    backgroundColor: 'rgba(11, 15, 23, 0.52)',
+    borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.18)',
+    padding: 9, marginBottom: 8,
+  },
+  elevHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  panelTitle: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  elevBounds: { color: 'rgba(255,255,255,0.78)', fontSize: 10, fontWeight: '700' },
+  elevChart: { height: 42, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  elevBar: { flex: 1, backgroundColor: '#22c55e', borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  splitRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)' },
+  splitTd: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  emptySplits: { color: 'rgba(255,255,255,0.75)', fontSize: 11, paddingVertical: 4 },
+  actionsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  primaryBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: COLORS.orange, paddingVertical: 12, borderRadius: 12 },
+  pauseBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#d97706', paddingVertical: 12, borderRadius: 12 },
+  stopBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#dc2626', paddingVertical: 12, borderRadius: 12 },
   primaryBtnText: { color: '#fff', fontSize: 13, fontWeight: '900' },
-  fullMapContainer: { flex: 1, backgroundColor: COLORS.bg },
-  closeFullMapBtn: { position: 'absolute', top: 44, left: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(17,24,39,0.92)', borderWidth: 1, borderColor: COLORS.borderLight, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
 });
