@@ -1,8 +1,6 @@
-import React, { useEffect } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { COLORS } from './colors';
-
-const PRESETS = [60, 90, 120];
 
 const formatSec = (s) => {
   const t = Math.max(0, Math.floor(s || 0));
@@ -13,11 +11,16 @@ const formatSec = (s) => {
 export default function RestBar({
   secondsLeft = 0,
   totalSeconds = 60,
-  onAddTime,
   onSetSeconds,
   onDismiss,
   onTick,
 }) {
+  const [customSec, setCustomSec] = useState(String(totalSeconds || 60));
+
+  useEffect(() => {
+    setCustomSec(String(totalSeconds || 60));
+  }, [totalSeconds]);
+
   useEffect(() => {
     if (secondsLeft <= 0) return;
     const id = setInterval(() => onTick?.(), 1000);
@@ -25,6 +28,12 @@ export default function RestBar({
   }, [secondsLeft, onTick]);
 
   const ratio = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
+
+  const applyCustomSeconds = () => {
+    const parsed = parseInt(String(customSec || '').replace(/\D/g, ''), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    onSetSeconds?.(Math.min(3600, parsed));
+  };
 
   return (
     <Modal
@@ -43,30 +52,20 @@ export default function RestBar({
             <View style={[styles.progressFill, { width: `${ratio * 100}%` }]} />
           </View>
 
-          <View style={styles.stepRow}>
-            <TouchableOpacity style={styles.stepBtn} onPress={() => onAddTime?.(-15)}>
-              <Text style={styles.stepText}>-15s</Text>
+          <Text style={styles.inputLabel}>Definir segundos</Text>
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.input}
+              value={customSec}
+              onChangeText={(v) => setCustomSec(String(v || '').replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              placeholder="Ex: 75"
+              placeholderTextColor={COLORS.textMuted}
+              maxLength={4}
+            />
+            <TouchableOpacity style={styles.applyBtn} onPress={applyCustomSeconds}>
+              <Text style={styles.applyText}>Aplicar</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.stepBtn} onPress={() => onAddTime?.(15)}>
-              <Text style={styles.stepText}>+15s</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.stepBtn} onPress={() => onAddTime?.(30)}>
-              <Text style={styles.stepText}>+30s</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.presetRow}>
-            {PRESETS.map((sec) => (
-              <TouchableOpacity
-                key={sec}
-                style={[styles.presetBtn, totalSeconds === sec && styles.presetActive]}
-                onPress={() => onSetSeconds?.(sec)}
-              >
-                <Text style={[styles.presetText, totalSeconds === sec && styles.presetTextActive]}>
-                  {sec}s
-                </Text>
-              </TouchableOpacity>
-            ))}
           </View>
 
           <TouchableOpacity style={styles.closeBtn} onPress={onDismiss}>
@@ -81,7 +80,7 @@ export default function RestBar({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 24,
@@ -104,33 +103,38 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.12)',
     borderRadius: 999,
     overflow: 'hidden',
-    marginBottom: 16,
+    marginBottom: 18,
   },
   progressFill: { height: '100%', backgroundColor: COLORS.orange },
-  stepRow: { flexDirection: 'row', gap: 8, width: '100%', marginBottom: 10 },
-  stepBtn: {
+  inputLabel: {
+    alignSelf: 'flex-start',
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  inputRow: { flexDirection: 'row', gap: 8, width: '100%', marginBottom: 14 },
+  input: {
     flex: 1,
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
+    backgroundColor: COLORS.bg,
+    color: COLORS.text,
+    borderWidth: 1.5,
     borderColor: COLORS.borderLight,
     borderRadius: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    alignItems: 'center',
+    fontSize: 16,
+    fontWeight: '900',
+    textAlign: 'center',
   },
-  stepText: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
-  presetRow: { flexDirection: 'row', gap: 8, width: '100%', marginBottom: 14 },
-  presetBtn: {
-    flex: 1,
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  applyBtn: {
+    backgroundColor: COLORS.orange,
     borderRadius: 10,
-    paddingVertical: 9,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  presetActive: { borderColor: COLORS.orange, backgroundColor: 'rgba(249,115,22,0.16)' },
-  presetText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '800' },
-  presetTextActive: { color: COLORS.orange },
+  applyText: { color: '#fff', fontSize: 13, fontWeight: '900' },
   closeBtn: {
     width: '100%',
     backgroundColor: 'rgba(239,68,68,0.18)',
