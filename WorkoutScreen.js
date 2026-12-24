@@ -19,8 +19,6 @@ const TimerIcon = Icons.Timer || Icons.Clock || View;
 let KeepAwakeMod = null;
 try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
 
-const REST_PRESETS = [45, 60, 90, 120];
-
 const normalizeExercises = (workout) => {
   const raw = Array.isArray(workout?.exercises) ? workout.exercises : [];
   return raw.map((ex, idx) => {
@@ -65,7 +63,7 @@ export default function WorkoutScreen({
   onStartRest,
 }) {
   const [exercises, setExercises] = useState(() => normalizeExercises(workout));
-  const [restSeconds, setRestSeconds] = useState(Number(defaultRestSeconds) || 60);
+  const [restInput, setRestInput] = useState(String(Number(defaultRestSeconds) || 60));
   const [startedAt] = useState(() => Date.now());
   const [elapsedSec, setElapsedSec] = useState(0);
 
@@ -75,7 +73,7 @@ export default function WorkoutScreen({
 
   useEffect(() => {
     if (Number(defaultRestSeconds) > 0) {
-      setRestSeconds(Number(defaultRestSeconds));
+      setRestInput(String(Number(defaultRestSeconds)));
     }
   }, [defaultRestSeconds]);
 
@@ -93,11 +91,18 @@ export default function WorkoutScreen({
     return () => clearInterval(id);
   }, [startedAt]);
 
-  const updateRestSetting = (nextSec) => {
-    const safe = Math.max(15, Math.min(600, Number(nextSec) || 60));
-    triggerLightTap();
-    setRestSeconds(safe);
-    onChangeDefaultRest?.(safe);
+  const currentRestSeconds = useMemo(() => {
+    const parsed = parseInt(String(restInput || '').replace(/\D/g, ''), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : Number(defaultRestSeconds) || 60;
+  }, [restInput, defaultRestSeconds]);
+
+  const handleRestInputChange = (val) => {
+    const digits = String(val || '').replace(/\D/g, '');
+    setRestInput(digits);
+    const parsed = parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      onChangeDefaultRest?.(Math.min(3600, parsed));
+    }
   };
 
   const handleSetChange = (exIdx, setIdx, field, value) => {
@@ -125,7 +130,7 @@ export default function WorkoutScreen({
 
     if (nextDone) {
       triggerSuccessTap();
-      const chosenRest = Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : restSeconds;
+      const chosenRest = Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : currentRestSeconds;
       onStartRest?.(chosenRest);
     } else {
       triggerLightTap();
@@ -209,37 +214,30 @@ export default function WorkoutScreen({
         </TouchableOpacity>
       </View>
 
-      {/* AJUSTE DE DESCANSO DENTRO DO TREINO */}
       <View style={styles.restConfigCard}>
-        <View style={styles.restConfigTop}>
-          <View style={styles.restTitleRow}>
-            <TimerIcon size={15} color={COLORS.orange} />
-            <Text style={styles.restTitle}>Descanso padrão: {restSeconds}s</Text>
-          </View>
-          <View style={styles.restStepGroup}>
-            <TouchableOpacity style={styles.stepBtn} onPress={() => updateRestSetting(restSeconds - 15)}>
-              <Text style={styles.stepText}>-15s</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.stepBtn} onPress={() => updateRestSetting(restSeconds + 15)}>
-              <Text style={styles.stepText}>+15s</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.testBtn} onPress={() => onStartRest?.(restSeconds)}>
-              <Text style={styles.testText}>Abrir popup</Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.restTitleRow}>
+          <TimerIcon size={16} color={COLORS.orange} />
+          <Text style={styles.restTitle}>Descanso (segundos)</Text>
         </View>
-        <View style={styles.presetRow}>
-          {REST_PRESETS.map((sec) => (
-            <TouchableOpacity
-              key={sec}
-              style={[styles.presetBtn, restSeconds === sec && styles.presetActive]}
-              onPress={() => updateRestSetting(sec)}
-            >
-              <Text style={[styles.presetText, restSeconds === sec && styles.presetTextActive]}>
-                {sec}s
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.restInputRow}>
+          <TextInput
+            style={styles.restInput}
+            value={restInput}
+            onChangeText={handleRestInputChange}
+            keyboardType="number-pad"
+            placeholder="60"
+            placeholderTextColor={COLORS.textMuted}
+            maxLength={4}
+          />
+          <TouchableOpacity
+            style={styles.openPopupBtn}
+            onPress={() => {
+              triggerLightTap();
+              onStartRest?.(currentRestSeconds);
+            }}
+          >
+            <Text style={styles.openPopupText}>Abrir popup</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -248,7 +246,7 @@ export default function WorkoutScreen({
           <View key={ex.id} style={styles.exCard}>
             <View style={styles.exHeader}>
               <Text style={styles.exName}>{ex.name}</Text>
-              <Text style={styles.exMeta}>Meta: {ex.reps} • Desc: {ex.restSec || restSeconds}s</Text>
+              <Text style={styles.exMeta}>Meta: {ex.reps} • Desc: {ex.restSec || currentRestSeconds}s</Text>
             </View>
 
             {ex.sets.map((s, setIdx) => (
@@ -321,48 +319,36 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-  },
-  restConfigTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
   restTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   restTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
-  restStepGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stepBtn: {
-    backgroundColor: COLORS.cardElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+  restInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  restInput: {
+    width: 78,
+    backgroundColor: COLORS.bg,
+    color: COLORS.orange,
+    borderWidth: 1.5,
+    borderColor: COLORS.orange,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 15,
+    fontWeight: '900',
+    textAlign: 'center',
   },
-  stepText: { color: COLORS.text, fontSize: 12, fontWeight: '800' },
-  testBtn: {
+  openPopupBtn: {
     backgroundColor: 'rgba(249,115,22,0.18)',
     borderWidth: 1,
     borderColor: COLORS.orange,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  testText: { color: COLORS.orange, fontSize: 12, fontWeight: '800' },
-  presetRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  presetBtn: {
-    flex: 1,
-    backgroundColor: COLORS.cardElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 8,
-    paddingVertical: 7,
-    alignItems: 'center',
-  },
-  presetActive: { borderColor: COLORS.orange, backgroundColor: 'rgba(249,115,22,0.18)' },
-  presetText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '800' },
-  presetTextActive: { color: COLORS.orange },
+  openPopupText: { color: COLORS.orange, fontSize: 12, fontWeight: '800' },
   list: { padding: 14, paddingBottom: 36 },
   exCard: {
     backgroundColor: COLORS.card,
@@ -417,4 +403,3 @@ const styles = StyleSheet.create({
   },
   finishBottomText: { color: '#fff', fontSize: 14, fontWeight: '900' },
 });
-
