@@ -18,6 +18,8 @@ const DumbbellIcon = Icons.Dumbbell || View;
 const LayersIcon = Icons.Layers || View;
 const XIcon = Icons.X || View;
 
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
 const formatHMS = (s) => {
   const t = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(t / 3600);
@@ -38,6 +40,58 @@ const buildHistoryMapHtml = (coords = [], satellite = true) => {
   return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-attribution,.leaflet-control-zoom{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:false}).setView([${last.latitude},${last.longitude}],16);L.tileLayer('${tileUrl}',{maxZoom:19}).addTo(map);const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){const poly=L.polyline(ll,{color:'#f97316',weight:5}).addTo(map);map.fitBounds(poly.getBounds(),{padding:[48,48]});}else{L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#f97316',fillOpacity:1}).addTo(map);}</script></body></html>`;
 };
 
+function BarChartCard({ title, subtitle, bars, accentColor = COLORS.orange, unit = '' }) {
+  const safeBars = Array.isArray(bars) ? bars : [];
+  const maxVal = Math.max(1, ...safeBars.map((b) => Number(b.value) || 0));
+
+  return (
+    <View style={styles.chartCard}>
+      <View style={styles.chartHeader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.chartTitle}>{title}</Text>
+          {subtitle ? <Text style={styles.chartSub}>{subtitle}</Text> : null}
+        </View>
+        <Text style={[styles.chartMax, { color: accentColor }]}>
+          Máx: {maxVal.toFixed(unit === ' km' ? 2 : 0).replace('.', ',')}
+          {unit}
+        </Text>
+      </View>
+
+      {safeBars.length === 0 ? (
+        <Text style={styles.emptyChartText}>Sem dados suficientes para o gráfico.</Text>
+      ) : (
+        <View style={styles.barsRow}>
+          {safeBars.map((bar, idx) => {
+            const val = Number(bar.value) || 0;
+            const pct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 4;
+            return (
+              <View key={bar.key || `${idx}`} style={styles.barCol}>
+                <Text style={styles.barVal} numberOfLines={1}>
+                  {val > 0 ? (unit === ' km' ? val.toFixed(1).replace('.', ',') : Math.round(val)) : ''}
+                </Text>
+                <View style={styles.barTrack}>
+                  <View
+                    style={[
+                      styles.barFill,
+                      {
+                        height: `${pct}%`,
+                        backgroundColor: val > 0 ? accentColor : 'rgba(255,255,255,0.08)',
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.barLabel} numberOfLines={1}>
+                  {bar.label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function EvolutionScreen({
   history = [],
   onDeleteSession,
@@ -51,7 +105,13 @@ export default function EvolutionScreen({
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
 
-  const items = Array.isArray(history) ? history : [];
+  const items = useMemo(
+    () =>
+      (Array.isArray(history) ? history : [])
+        .slice()
+        .sort((a, b) => (Number(b?.timestamp) || 0) - (Number(a?.timestamp) || 0)),
+    [history]
+  );
 
   const monthItems = useMemo(
     () =>
@@ -77,6 +137,43 @@ export default function EvolutionScreen({
         .reduce((acc, i) => acc + (Number(i?.volumeKg) || 0), 0),
     [items]
   );
+
+  const volumeBars = useMemo(() => {
+    const strength = items.filter((i) => i?.type !== 'cardio').slice(0, 7).reverse();
+    return strength.map((s, idx) => ({
+      key: s?.id || `vol-${idx}`,
+      label: s?.dateLabel || `#${idx + 1}`,
+      value: Number(s?.volumeKg) || 0,
+    }));
+  }, [items]);
+
+  const cardioBars = useMemo(() => {
+    const cardio = items.filter((i) => i?.type === 'cardio').slice(0, 7).reverse();
+    return cardio.map((s, idx) => ({
+      key: s?.id || `km-${idx}`,
+      label: s?.dateLabel || `#${idx + 1}`,
+      value: Number(s?.distanceKm) || 0,
+    }));
+  }, [items]);
+
+  const monthlyFrequencyBars = useMemo(() => {
+    const out = [];
+    for (let offset = 5; offset >= 0; offset -= 1) {
+      const ref = new Date(currentYear, currentMonth - offset, 1);
+      const m = ref.getMonth();
+      const y = ref.getFullYear();
+      const count = items.filter((it) => {
+        const d = new Date(it?.timestamp || 0);
+        return d.getMonth() === m && d.getFullYear() === y;
+      }).length;
+      out.push({
+        key: `${y}-${m}`,
+        label: MONTHS[m],
+        value: count,
+      });
+    }
+    return out;
+  }, [items, currentMonth, currentYear]);
 
   const confirmDelete = (session) => {
     Alert.alert('Excluir registro', `Remover "${session?.workoutName || 'Treino'}" do histórico?`, [
@@ -158,6 +255,33 @@ export default function EvolutionScreen({
           <Text style={[styles.summaryValue, { color: '#38bdf8' }]}>{totalStrengthKg} kg</Text>
         </View>
       </View>
+
+      {/* GRÁFICOS DE EVOLUÇÃO */}
+      <BarChartCard
+        title="Volume de musculação"
+        subtitle="Últimas 7 sessões (kg)"
+        bars={volumeBars}
+        accentColor="#38bdf8"
+        unit=" kg"
+      />
+
+      <BarChartCard
+        title="Distância de cardio / GPS"
+        subtitle="Últimas 7 sessões (km)"
+        bars={cardioBars}
+        accentColor={COLORS.orange}
+        unit=" km"
+      />
+
+      <BarChartCard
+        title="Frequência mensal"
+        subtitle="Treinos concluídos nos últimos 6 meses"
+        bars={monthlyFrequencyBars}
+        accentColor="#22c55e"
+        unit=""
+      />
+
+      <Text style={styles.sectionTitle}>SESSÕES REGISTRADAS</Text>
 
       {items.length === 0 ? (
         <View style={styles.emptyCard}>
@@ -367,7 +491,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   clearBtnText: { color: '#fca5a5', fontSize: 12, fontWeight: '800' },
-  summaryRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  summaryRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   summaryCard: {
     flex: 1,
     backgroundColor: COLORS.card,
@@ -378,6 +502,52 @@ const styles = StyleSheet.create({
   },
   summaryLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
   summaryValue: { color: COLORS.text, fontSize: 16, fontWeight: '900', marginTop: 4 },
+  chartCard: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+    gap: 8,
+  },
+  chartTitle: { color: COLORS.text, fontSize: 15, fontWeight: '900' },
+  chartSub: { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
+  chartMax: { fontSize: 12, fontWeight: '800' },
+  emptyChartText: { color: COLORS.textSecondary, fontSize: 12, paddingVertical: 10 },
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 6,
+    height: 112,
+  },
+  barCol: { flex: 1, alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
+  barVal: { color: COLORS.textSecondary, fontSize: 9, fontWeight: '700', marginBottom: 3 },
+  barTrack: {
+    width: '100%',
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  barFill: { width: '100%', borderRadius: 6 },
+  barLabel: { color: COLORS.textMuted, fontSize: 9, fontWeight: '700', marginTop: 4 },
+  sectionTitle: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginTop: 4,
+    marginBottom: 10,
+  },
   emptyCard: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
