@@ -1,12 +1,6 @@
 import React, { useState, useEffect, Component } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  StatusBar,
-  SafeAreaView,
-  ScrollView,
+  View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
@@ -14,6 +8,7 @@ import { INITIAL_DATA } from './initialData';
 import { loadAppData, saveAppData } from './storage';
 import HomeScreen from './HomeScreen';
 import WorkoutScreen from './WorkoutScreen';
+import GpsCardioScreen from './GpsCardioScreen';
 import EvolutionScreen from './EvolutionScreen';
 import SheetsScreen from './SheetsScreen';
 import BodyScreen from './BodyScreen';
@@ -29,18 +24,12 @@ class ErrorBoundary extends Component {
     super(props);
     this.state = { hasError: false, errorMessage: '' };
   }
-
   static getDerivedStateFromError(error) {
-    return {
-      hasError: true,
-      errorMessage: error?.message || 'Erro inesperado na tela',
-    };
+    return { hasError: true, errorMessage: error?.message || 'Erro inesperado na tela' };
   }
-
   componentDidCatch(error, info) {
     console.log('ForjaFit ErrorBoundary:', error, info);
   }
-
   render() {
     if (this.state.hasError) {
       return (
@@ -52,7 +41,7 @@ class ErrorBoundary extends Component {
               style={styles.errBtn}
               onPress={() => {
                 this.setState({ hasError: false, errorMessage: '' });
-                if (this.props.onReset) this.props.onReset();
+                this.props.onReset?.();
               }}
             >
               <Text style={styles.errBtnText}>VOLTAR PARA TREINOS</Text>
@@ -86,10 +75,7 @@ export default function App() {
 
   const handleFinishWorkout = (sessionRecord) => {
     const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
-    persist({
-      ...appData,
-      history: [sessionRecord, ...currentHistory],
-    });
+    persist({ ...appData, history: [sessionRecord, ...currentHistory] });
     setActiveWorkout(null);
     setRestSeconds(null);
     setActiveTab('evolucao');
@@ -97,10 +83,7 @@ export default function App() {
 
   const handleDeleteSession = (sessionId) => {
     const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
-    persist({
-      ...appData,
-      history: currentHistory.filter((item) => item.id !== sessionId),
-    });
+    persist({ ...appData, history: currentHistory.filter((item) => item.id !== sessionId) });
   };
 
   const handleClearMonthHistory = (month, year) => {
@@ -118,36 +101,19 @@ export default function App() {
     const currentBody = Array.isArray(appData?.bodyHistory) ? appData.bodyHistory : [];
     const nextProfile = {
       ...(appData?.bodyProfile || INITIAL_DATA.bodyProfile),
-      heightCm: record.heightCm,
-      weightKg: record.weightKg,
-      armCm: record.armCm,
-      chestCm: record.chestCm,
-      waistCm: record.waistCm,
-      abdomenCm: record.abdomenCm,
-      thighCm: record.thighCm,
-      calfCm: record.calfCm,
+      heightCm: record.heightCm, weightKg: record.weightKg, armCm: record.armCm,
+      chestCm: record.chestCm, waistCm: record.waistCm, abdomenCm: record.abdomenCm,
+      thighCm: record.thighCm, calfCm: record.calfCm,
     };
-    persist({
-      ...appData,
-      bodyProfile: nextProfile,
-      bodyHistory: [record, ...currentBody],
-    });
+    persist({ ...appData, bodyProfile: nextProfile, bodyHistory: [record, ...currentBody] });
   };
 
   const handleDeleteBodyRecord = (entryId) => {
     const currentBody = Array.isArray(appData?.bodyHistory) ? appData.bodyHistory : [];
-    persist({
-      ...appData,
-      bodyHistory: currentBody.filter((item) => item.id !== entryId),
-    });
+    persist({ ...appData, bodyHistory: currentBody.filter((item) => item.id !== entryId) });
   };
 
-  const handleClearBodyHistory = () => {
-    persist({
-      ...appData,
-      bodyHistory: [],
-    });
-  };
+  const handleClearBodyHistory = () => persist({ ...appData, bodyHistory: [] });
 
   const startRest = (sec) => {
     const safe = Math.max(1, Number(sec) || 60);
@@ -160,39 +126,37 @@ export default function App() {
     setRestSeconds(null);
     setActiveTab('treinos');
   };
-
   return (
     <ErrorBoundary onReset={resetToHome}>
       <SafeAreaView style={styles.safe}>
         <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
-
         <View style={styles.body}>
           {activeWorkout ? (
-            <WorkoutScreen
-              key={activeWorkout.id || 'active-workout'}
-              workout={activeWorkout}
-              onFinish={handleFinishWorkout}
-              onCancel={() => {
-                setActiveWorkout(null);
-                setRestSeconds(null);
-              }}
-              onStartRest={startRest}
-            />
+            activeWorkout.type === 'cardio' ? (
+              <GpsCardioScreen
+                key={activeWorkout.id || 'active-cardio'}
+                workout={activeWorkout}
+                userWeightKg={appData?.bodyProfile?.weightKg || 78}
+                onFinish={handleFinishWorkout}
+                onCancel={() => { setActiveWorkout(null); setRestSeconds(null); }}
+              />
+            ) : (
+              <WorkoutScreen
+                key={activeWorkout.id || 'active-workout'}
+                workout={activeWorkout}
+                onFinish={handleFinishWorkout}
+                onCancel={() => { setActiveWorkout(null); setRestSeconds(null); }}
+                onStartRest={startRest}
+              />
+            )
           ) : (
             <>
               {activeTab === 'treinos' && (
                 <HomeScreen
                   workouts={appData?.workouts || INITIAL_DATA.workouts}
                   history={appData?.history || []}
-                  onStartWorkout={(w) => {
-                    if (w && typeof w === 'object') {
-                      setActiveWorkout(w);
-                    }
-                  }}
-                  onOpenNewWorkout={() => {
-                    setAutoOpenNewSheet(true);
-                    setActiveTab('fichas');
-                  }}
+                  onStartWorkout={(w) => { if (w && typeof w === 'object') setActiveWorkout(w); }}
+                  onOpenNewWorkout={() => { setAutoOpenNewSheet(true); setActiveTab('fichas'); }}
                 />
               )}
               {activeTab === 'evolucao' && (
@@ -233,64 +197,27 @@ export default function App() {
               setRestTotal((prev) => prev + extra);
             }}
             onDismiss={() => setRestSeconds(null)}
-            onTick={() =>
-              setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))
-            }
+            onTick={() => setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))}
           />
         )}
 
         {!activeWorkout && (
           <View style={styles.tabBar}>
-            <TouchableOpacity
-              style={styles.tabItem}
-              onPress={() => setActiveTab('treinos')}
-            >
-              <ZapIcon
-                size={20}
-                color={activeTab === 'treinos' ? COLORS.orange : COLORS.textMuted}
-              />
-              <Text style={[styles.tabText, activeTab === 'treinos' && styles.tabTextActive]}>
-                Treinos
-              </Text>
+            <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('treinos')}>
+              <ZapIcon size={20} color={activeTab === 'treinos' ? COLORS.orange : COLORS.textMuted} />
+              <Text style={[styles.tabText, activeTab === 'treinos' && styles.tabTextActive]}>Treinos</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabItem}
-              onPress={() => setActiveTab('evolucao')}
-            >
-              <ChartIcon
-                size={20}
-                color={activeTab === 'evolucao' ? COLORS.orange : COLORS.textMuted}
-              />
-              <Text style={[styles.tabText, activeTab === 'evolucao' && styles.tabTextActive]}>
-                Evolução
-              </Text>
+            <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('evolucao')}>
+              <ChartIcon size={20} color={activeTab === 'evolucao' ? COLORS.orange : COLORS.textMuted} />
+              <Text style={[styles.tabText, activeTab === 'evolucao' && styles.tabTextActive]}>Evolução</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabItem}
-              onPress={() => setActiveTab('fichas')}
-            >
-              <FileIcon
-                size={20}
-                color={activeTab === 'fichas' ? COLORS.orange : COLORS.textMuted}
-              />
-              <Text style={[styles.tabText, activeTab === 'fichas' && styles.tabTextActive]}>
-                Fichas
-              </Text>
+            <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('fichas')}>
+              <FileIcon size={20} color={activeTab === 'fichas' ? COLORS.orange : COLORS.textMuted} />
+              <Text style={[styles.tabText, activeTab === 'fichas' && styles.tabTextActive]}>Fichas</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.tabItem}
-              onPress={() => setActiveTab('corpo')}
-            >
-              <UserIcon
-                size={20}
-                color={activeTab === 'corpo' ? COLORS.orange : COLORS.textMuted}
-              />
-              <Text style={[styles.tabText, activeTab === 'corpo' && styles.tabTextActive]}>
-                Corpo
-              </Text>
+            <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('corpo')}>
+              <UserIcon size={20} color={activeTab === 'corpo' ? COLORS.orange : COLORS.textMuted} />
+              <Text style={[styles.tabText, activeTab === 'corpo' && styles.tabTextActive]}>Corpo</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -302,43 +229,14 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   body: { flex: 1 },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.card,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingVertical: 8,
-  },
+  tabBar: { flexDirection: 'row', backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8 },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
   tabText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600' },
   tabTextActive: { color: COLORS.orange, fontWeight: '800' },
-  errBox: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  errTitle: {
-    color: COLORS.orange,
-    fontSize: 18,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-  errMsg: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  errBtn: {
-    backgroundColor: COLORS.orange,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  errBtnText: {
-    color: '#fff',
-    fontWeight: '800',
-    fontSize: 13,
-  },
+  errBox: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  errTitle: { color: COLORS.orange, fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  errMsg: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 20 },
+  errBtn: { backgroundColor: COLORS.orange, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 },
+  errBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 });
+
