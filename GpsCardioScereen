@@ -98,7 +98,7 @@ export default function GpsCardioScreen({ workout, userWeightKg = 78, onFinish, 
   const startTracking = async () => {
     triggerLightTap();
     if (!LocationMod) {
-      Alert.alert('GPS indisponível', 'Adicione expo-location ao package.json e gere um novo build.');
+      Alert.alert('GPS indisponível', 'Confirme expo-location no package.json e gere um novo build.');
       return;
     }
     const { status: perm } = await LocationMod.requestForegroundPermissionsAsync();
