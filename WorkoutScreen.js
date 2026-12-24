@@ -25,6 +25,17 @@ const safeTap = (fn) => {
   } catch (e) {}
 };
 
+const pickFirstDefined = (obj, keys) => {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (const key of keys) {
+    const val = obj[key];
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      return val;
+    }
+  }
+  return undefined;
+};
+
 const normalizeExercises = (workout) => {
   const raw = Array.isArray(workout?.exercises) ? workout.exercises : [];
   if (!raw.length) return [];
@@ -45,38 +56,84 @@ const normalizeExercises = (workout) => {
       };
     }
 
-    const existingSets = Array.isArray(ex?.sets) ? ex.sets : [];
-    const targetSets = Math.max(1, Number(ex?.targetSets || existingSets.length || 3));
-    const defaultReps = ex?.reps != null ? String(ex.reps) : '10-12';
-    const defaultWeight = ex?.weight != null ? String(ex.weight) : '';
+    const existingSets = Array.isArray(ex?.sets)
+      ? ex.sets
+      : Array.isArray(ex?.seriesList)
+        ? ex.seriesList
+        : [];
+
+    const rawSetCount = pickFirstDefined(ex, [
+      'targetSets',
+      'setsCount',
+      'series',
+      'numSets',
+      'totalSets',
+    ]);
+    const parsedSetCount = parseInt(String(rawSetCount ?? ''), 10);
+    const targetSets = Math.max(
+      1,
+      Number.isFinite(parsedSetCount) && parsedSetCount > 0
+        ? parsedSetCount
+        : existingSets.length || 3
+    );
+
+    const exReps = pickFirstDefined(ex, [
+      'reps',
+      'targetReps',
+      'repsTarget',
+      'repetitions',
+      'repsCount',
+    ]);
+    const defaultReps = exReps != null ? String(exReps) : '10-12';
+
+    const exWeight = pickFirstDefined(ex, [
+      'weight',
+      'weightKg',
+      'load',
+      'loadKg',
+      'kg',
+      'carga',
+    ]);
+    const defaultWeight = exWeight != null ? String(exWeight) : '';
+
+    const exRest = pickFirstDefined(ex, [
+      'restSec',
+      'restSeconds',
+      'rest',
+      'descanso',
+    ]);
+    const parsedRest = exRest != null ? parseInt(String(exRest), 10) : NaN;
 
     const sets = Array.from({ length: targetSets }, (_, sIdx) => {
       const prev = existingSets[sIdx] || {};
-      const wVal =
-        prev.weight != null
-          ? String(prev.weight)
-          : prev.kg != null
-            ? String(prev.kg)
-            : defaultWeight;
-      const rVal =
-        prev.reps != null
-          ? String(prev.reps)
-          : prev.repetitions != null
-            ? String(prev.repetitions)
-            : '';
+      const wVal = pickFirstDefined(prev, [
+        'weight',
+        'weightKg',
+        'load',
+        'loadKg',
+        'kg',
+        'carga',
+      ]);
+      const rVal = pickFirstDefined(prev, [
+        'reps',
+        'targetReps',
+        'repetitions',
+        'repsCount',
+      ]);
+
       return {
-        weight: wVal,
-        reps: rVal,
-        done: Boolean(prev.done),
+        weight: wVal != null ? String(wVal) : defaultWeight,
+        reps: rVal != null ? String(rVal) : defaultReps,
+        done: Boolean(prev.done || prev.completed),
       };
     });
 
     return {
       id: ex?.id || `ex-${idx}`,
-      name: ex?.name || `Exercício ${idx + 1}`,
+      name: ex?.name || ex?.title || `Exercício ${idx + 1}`,
       targetSets,
       reps: defaultReps,
-      restSec: ex?.restSec != null ? Number(ex.restSec) : null,
+      restSec: Number.isFinite(parsedRest) && parsedRest > 0 ? parsedRest : null,
       sets,
     };
   });
@@ -90,6 +147,14 @@ export default function WorkoutScreen({
   onCancel,
   onStartRest,
 }) {
+  const workoutSignature = useMemo(() => {
+    try {
+      return `${workout?.id || ''}|${JSON.stringify(workout?.exercises || [])}`;
+    } catch (e) {
+      return String(workout?.id || '');
+    }
+  }, [workout?.id, workout?.exercises]);
+
   const [exercises, setExercises] = useState(() => normalizeExercises(workout));
   const [restInput, setRestInput] = useState(String(Number(defaultRestSeconds) || 60));
   const [startedAt] = useState(() => Date.now());
@@ -98,7 +163,7 @@ export default function WorkoutScreen({
 
   useEffect(() => {
     setExercises(normalizeExercises(workout));
-  }, [workout?.id]);
+  }, [workoutSignature]);
 
   useEffect(() => {
     if (Number(defaultRestSeconds) > 0) {
@@ -151,10 +216,17 @@ export default function WorkoutScreen({
     setExercises((prev) =>
       prev.map((ex, i) => {
         if (i !== exIdx) return ex;
-        const last = (ex.sets || [])[ex.sets.length - 1] || { weight: '', reps: '' };
+        const last = (ex.sets || [])[ex.sets.length - 1] || {
+          weight: '',
+          reps: ex.reps || '',
+        };
         return {
           ...ex,
-          sets: [...(ex.sets || []), { weight: last.weight || '', reps: last.reps || '', done: false }],
+          targetSets: (ex.sets || []).length + 1,
+          sets: [
+            ...(ex.sets || []),
+            { weight: last.weight || '', reps: last.reps || ex.reps || '', done: false },
+          ],
         };
       })
     );
@@ -303,7 +375,7 @@ export default function WorkoutScreen({
               <View style={styles.exHeader}>
                 <Text style={styles.exName}>{ex.name}</Text>
                 <Text style={styles.exMeta}>
-                  Meta: {ex.reps} reps • Descanso: {ex.restSec || currentRestSeconds}s
+                  {(ex.sets || []).length} séries • Meta: {ex.reps} reps • Descanso: {ex.restSec || currentRestSeconds}s
                 </Text>
               </View>
 
