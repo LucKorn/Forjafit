@@ -45,6 +45,18 @@ const hydrateExerciseDrafts = (ex) => {
   };
 };
 
+const buildSyncedSets = (setsCount, weight, reps, restSeconds, existingSets = []) => {
+  return Array.from({ length: setsCount }, (_, idx) => {
+    const prev = Array.isArray(existingSets) ? existingSets[idx] : null;
+    return {
+      weight: String(weight),
+      reps: String(reps),
+      restSec: restSeconds,
+      done: Boolean(prev?.done),
+    };
+  });
+};
+
 export default function SheetsScreen({
   appData,
   onUpdateWorkouts,
@@ -98,6 +110,7 @@ export default function SheetsScreen({
           isIsometric: false,
           durationSeconds: 45,
           effort: 'Ideal',
+          sets: [],
         }),
       ],
     }));
@@ -169,11 +182,18 @@ export default function SheetsScreen({
 
     const preparedExercises = (editingWorkout.exercises || []).map((ex) => {
       const rawSets = ex._setsText !== undefined ? ex._setsText : ex.setsCount;
-      const sets = Math.max(1, parseInt(String(rawSets), 10) || 3);
+      const setsCount = Math.max(1, parseInt(String(rawSets), 10) || 3);
 
       const rawRest = ex._restText !== undefined ? ex._restText : ex.restSeconds;
       const parsedRest = parseInt(String(rawRest ?? '').trim(), 10);
       const rest = Number.isNaN(parsedRest) ? 60 : Math.max(0, parsedRest);
+
+      const cleanEx = { ...ex };
+      delete cleanEx._setsText;
+      delete cleanEx._repsText;
+      delete cleanEx._secondsText;
+      delete cleanEx._weightText;
+      delete cleanEx._restText;
 
       if (ex.isIsometric) {
         const rawSec =
@@ -181,21 +201,19 @@ export default function SheetsScreen({
             ? ex._secondsText
             : ex.durationSeconds ?? ex.defaultReps;
         const secs = Math.max(1, parseInt(String(rawSec), 10) || 45);
-        const cleanEx = { ...ex };
-        delete cleanEx._setsText;
-        delete cleanEx._repsText;
-        delete cleanEx._secondsText;
-        delete cleanEx._weightText;
-        delete cleanEx._restText;
         return {
           ...cleanEx,
-          setsCount: sets,
+          setsCount,
+          targetSets: setsCount,
+          reps: `${secs}s`,
+          restSec: rest,
           isIsometric: true,
           durationSeconds: secs,
           defaultReps: secs,
           defaultWeight: 0,
           restSeconds: rest,
-          lastSummary: `${secs}s • ${sets}×${secs}s`,
+          sets: buildSyncedSets(setsCount, 0, secs, rest, cleanEx.sets),
+          lastSummary: `${secs}s • ${setsCount}×${secs}s`,
         };
       }
 
@@ -207,22 +225,19 @@ export default function SheetsScreen({
       const weight =
         parseFloat(String(rawWeight ?? '0').replace(',', '.').trim()) || 0;
 
-      const cleanEx = { ...ex };
-      delete cleanEx._setsText;
-      delete cleanEx._repsText;
-      delete cleanEx._secondsText;
-      delete cleanEx._weightText;
-      delete cleanEx._restText;
-
       return {
         ...cleanEx,
-        setsCount: sets,
+        setsCount,
+        targetSets: setsCount,
+        reps: String(reps),
+        restSec: rest,
         isIsometric: false,
         durationSeconds: 0,
         defaultReps: reps,
         defaultWeight: weight,
         restSeconds: rest,
-        lastSummary: `${weight}kg • ${sets}×${reps}`,
+        sets: buildSyncedSets(setsCount, weight, reps, rest, cleanEx.sets),
+        lastSummary: `${weight}kg • ${setsCount}×${reps}`,
       };
     });
 
