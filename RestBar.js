@@ -1,11 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Vibration } from 'react-native';
 import { COLORS } from './colors';
+import * as FeedbackMod from './feedback';
 
 const formatSec = (s) => {
   const t = Math.max(0, Math.floor(s || 0));
   const m = Math.floor(t / 60);
   return `${m}:${String(t % 60).padStart(2, '0')}`;
+};
+
+const triggerRestCompleteAlert = () => {
+  try {
+    Vibration.cancel();
+    Vibration.vibrate([0, 350, 180, 350, 180, 500]);
+  } catch (e) {}
+
+  try {
+    if (typeof FeedbackMod?.triggerSuccessTap === 'function') {
+      FeedbackMod.triggerSuccessTap();
+    }
+    if (typeof FeedbackMod?.playRestDoneSound === 'function') {
+      FeedbackMod.playRestDoneSound();
+    }
+  } catch (e) {}
 };
 
 export default function RestBar({
@@ -16,15 +33,24 @@ export default function RestBar({
   onTick,
 }) {
   const [customSec, setCustomSec] = useState(String(totalSeconds || 60));
+  const alertedZeroRef = useRef(false);
 
   useEffect(() => {
     setCustomSec(String(totalSeconds || 60));
-  }, [totalSeconds]);
+    if (secondsLeft > 0) {
+      alertedZeroRef.current = false;
+    }
+  }, [totalSeconds, secondsLeft]);
 
   useEffect(() => {
-    if (secondsLeft <= 0) return;
-    const id = setInterval(() => onTick?.(), 1000);
-    return () => clearInterval(id);
+    if (secondsLeft > 0) {
+      const id = setInterval(() => onTick?.(), 1000);
+      return () => clearInterval(id);
+    }
+    if (!alertedZeroRef.current) {
+      alertedZeroRef.current = true;
+      triggerRestCompleteAlert();
+    }
   }, [secondsLeft, onTick]);
 
   const ratio = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
@@ -32,6 +58,7 @@ export default function RestBar({
   const applyCustomSeconds = () => {
     const parsed = parseInt(String(customSec || '').replace(/\D/g, ''), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
+    alertedZeroRef.current = false;
     onSetSeconds?.(Math.min(3600, parsed));
   };
 
@@ -40,7 +67,6 @@ export default function RestBar({
       visible
       transparent
       animationType="fade"
-      statusBarTranslucent
       onRequestClose={onDismiss}
     >
       <View style={styles.backdrop}>
@@ -69,7 +95,9 @@ export default function RestBar({
           </View>
 
           <TouchableOpacity style={styles.closeBtn} onPress={onDismiss}>
-            <Text style={styles.closeText}>Pular descanso</Text>
+            <Text style={styles.closeText}>
+              {secondsLeft <= 0 ? 'Continuar treino' : 'Pular descanso'}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
