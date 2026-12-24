@@ -3,6 +3,98 @@ import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Vibration }
 import { COLORS } from './colors';
 import * as FeedbackMod from './feedback';
 
+let AudioMod = null;
+try { AudioMod = require('expo-audio'); } catch (e) {}
+let ExpoAvMod = null;
+try { ExpoAvMod = require('expo-av'); } catch (e) {}
+
+const bytesToBase64 = (bytes) => {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += chars[b0 >> 2];
+    out += chars[((b0 & 3) << 4) | (b1 >> 4)];
+    out += i + 1 < bytes.length ? chars[((b1 & 15) << 2) | (b2 >> 6)] : '=';
+    out += i + 2 < bytes.length ? chars[b2 & 63] : '=';
+  }
+  return out;
+};
+
+const createBeepWavUri = (freq = 1046, durationSec = 0.28, sampleRate = 8000) => {
+  const numSamples = Math.floor(sampleRate * durationSec);
+  const dataSize = numSamples * 2;
+  const buf = new Uint8Array(44 + dataSize);
+  const writeStr = (off, str) => {
+    for (let i = 0; i < str.length; i++) buf[off + i] = str.charCodeAt(i);
+  };
+  const writeU32 = (off, v) => {
+    buf[off] = v & 255;
+    buf[off + 1] = (v >> 8) & 255;
+    buf[off + 2] = (v >> 16) & 255;
+    buf[off + 3] = (v >> 24) & 255;
+  };
+  const writeU16 = (off, v) => {
+    buf[off] = v & 255;
+    buf[off + 1] = (v >> 8) & 255;
+  };
+
+  writeStr(0, 'RIFF');
+  writeU32(4, 36 + dataSize);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  writeU32(16, 16);
+  writeU16(20, 1);
+  writeU16(22, 1);
+  writeU32(24, sampleRate);
+  writeU32(28, sampleRate * 2);
+  writeU16(32, 2);
+  writeU16(34, 16);
+  writeStr(36, 'data');
+  writeU32(40, dataSize);
+
+  for (let i = 0; i < numSamples; i++) {
+    const env = Math.min(1, i / 160, (numSamples - i) / 240);
+    const sample = Math.sin((2 * Math.PI * freq * i) / sampleRate) * env * 0.85;
+    const val = Math.max(-32768, Math.min(32767, Math.floor(sample * 32767)));
+    const off = 44 + i * 2;
+    buf[off] = val & 255;
+    buf[off + 1] = (val >> 8) & 255;
+  }
+
+  return `data:audio/wav;base64,${bytesToBase64(buf)}`;
+};
+
+const BEEP_URI = createBeepWavUri(1046, 0.32, 8000);
+
+const playBeepSound = async () => {
+  try {
+    if (ExpoAvMod?.Audio?.Sound) {
+      await ExpoAvMod.Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+      const { sound } = await ExpoAvMod.Audio.Sound.createAsync(
+        { uri: BEEP_URI },
+        { shouldPlay: true, volume: 1.0 }
+      );
+      setTimeout(() => {
+        sound.unloadAsync?.().catch(() => {});
+      }, 1500);
+      return;
+    }
+  } catch (e) {}
+
+  try {
+    if (typeof AudioMod?.createAudioPlayer === 'function') {
+      const player = AudioMod.createAudioPlayer({ uri: BEEP_URI });
+      player.play?.();
+      setTimeout(() => {
+        try { player.remove?.(); } catch (e) {}
+      }, 1500);
+    }
+  } catch (e) {}
+};
+
 const formatSec = (s) => {
   const t = Math.max(0, Math.floor(s || 0));
   const m = Math.floor(t / 60);
@@ -23,6 +115,9 @@ const triggerRestCompleteAlert = () => {
       FeedbackMod.playRestDoneSound();
     }
   } catch (e) {}
+
+  playBeepSound();
+  setTimeout(() => playBeepSound(), 480);
 };
 
 export default function RestBar({
