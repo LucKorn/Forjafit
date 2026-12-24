@@ -239,4 +239,3 @@ const styles = StyleSheet.create({
   errBtn: { backgroundColor: COLORS.orange, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10 },
   errBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
 });
-
