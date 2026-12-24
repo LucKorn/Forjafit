@@ -14,6 +14,9 @@ import SheetsScreen from './SheetsScreen';
 import BodyScreen from './BodyScreen';
 import RestBar from './RestBar';
 
+let KeepAwakeMod = null;
+try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
+
 const ZapIcon = Icons.Zap || View;
 const ChartIcon = Icons.BarChart2 || Icons.TrendingUp || View;
 const FileIcon = Icons.FileText || Icons.ClipboardList || View;
@@ -62,6 +65,14 @@ export default function App() {
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
 
+  // Tela sempre ligada no app inteiro (musculação, cardio e descanso)
+  useEffect(() => {
+    KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
+    return () => {
+      try { KeepAwakeMod?.deactivateKeepAwake?.('forjafit-always-on'); } catch (e) {}
+    };
+  }, []);
+
   useEffect(() => {
     loadAppData().then((loaded) => {
       if (loaded) setAppData(loaded);
@@ -71,6 +82,17 @@ export default function App() {
   const persist = (nextData) => {
     setAppData(nextData);
     saveAppData(nextData);
+  };
+
+  const defaultRestSeconds = Number(appData?.defaultRestSeconds) || 60;
+
+  const handleSetDefaultRest = (sec) => {
+    const safe = Math.max(10, Math.min(600, Number(sec) || 60));
+    persist({ ...appData, defaultRestSeconds: safe });
+    if (restSeconds !== null) {
+      setRestTotal(safe);
+      setRestSeconds(safe);
+    }
   };
 
   const rotateWorkoutsQueue = (workouts, finishedSession, activeWorkoutRef) => {
@@ -158,7 +180,7 @@ export default function App() {
   const handleClearBodyHistory = () => persist({ ...appData, bodyHistory: [] });
 
   const startRest = (sec) => {
-    const safe = Math.max(1, Number(sec) || 60);
+    const safe = Math.max(1, Number(sec) || defaultRestSeconds);
     setRestTotal(safe);
     setRestSeconds(safe);
   };
@@ -187,6 +209,8 @@ export default function App() {
               <WorkoutScreen
                 key={activeWorkout.id || 'active-workout'}
                 workout={activeWorkout}
+                defaultRestSeconds={defaultRestSeconds}
+                onChangeDefaultRest={handleSetDefaultRest}
                 onFinish={handleFinishWorkout}
                 onCancel={() => { setActiveWorkout(null); setRestSeconds(null); }}
                 onStartRest={startRest}
@@ -236,8 +260,13 @@ export default function App() {
             secondsLeft={restSeconds}
             totalSeconds={restTotal}
             onAddTime={(extra) => {
-              setRestSeconds((prev) => (prev || 0) + extra);
-              setRestTotal((prev) => prev + extra);
+              setRestSeconds((prev) => Math.max(0, (prev || 0) + extra));
+              setRestTotal((prev) => Math.max(1, prev + extra));
+            }}
+            onSetSeconds={(sec) => {
+              const safe = Math.max(1, Number(sec) || 60);
+              setRestTotal(safe);
+              setRestSeconds(safe);
             }}
             onDismiss={() => setRestSeconds(null)}
             onTick={() => setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))}
