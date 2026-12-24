@@ -65,7 +65,6 @@ export default function App() {
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
 
-  // Tela sempre ligada no app inteiro (musculação, cardio e descanso)
   useEffect(() => {
     KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
     return () => {
@@ -87,7 +86,9 @@ export default function App() {
   const defaultRestSeconds = Number(appData?.defaultRestSeconds) || 60;
 
   const handleSetDefaultRest = (sec) => {
-    const safe = Math.max(10, Math.min(600, Number(sec) || 60));
+    const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const safe = Math.max(1, Math.min(3600, parsed));
     persist({ ...appData, defaultRestSeconds: safe });
     if (restSeconds !== null) {
       setRestTotal(safe);
@@ -180,7 +181,8 @@ export default function App() {
   const handleClearBodyHistory = () => persist({ ...appData, bodyHistory: [] });
 
   const startRest = (sec) => {
-    const safe = Math.max(1, Number(sec) || defaultRestSeconds);
+    const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
+    const safe = Number.isFinite(parsed) && parsed > 0 ? Math.min(3600, parsed) : defaultRestSeconds;
     setRestTotal(safe);
     setRestSeconds(safe);
   };
@@ -259,14 +261,13 @@ export default function App() {
           <RestBar
             secondsLeft={restSeconds}
             totalSeconds={restTotal}
-            onAddTime={(extra) => {
-              setRestSeconds((prev) => Math.max(0, (prev || 0) + extra));
-              setRestTotal((prev) => Math.max(1, prev + extra));
-            }}
             onSetSeconds={(sec) => {
-              const safe = Math.max(1, Number(sec) || 60);
+              const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
+              if (!Number.isFinite(parsed) || parsed <= 0) return;
+              const safe = Math.min(3600, parsed);
               setRestTotal(safe);
               setRestSeconds(safe);
+              persist({ ...appData, defaultRestSeconds: safe });
             }}
             onDismiss={() => setRestSeconds(null)}
             onTick={() => setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))}
