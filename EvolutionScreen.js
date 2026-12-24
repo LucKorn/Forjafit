@@ -72,7 +72,7 @@ export default function EvolutionScreen({
   );
 
   const confirmDelete = (session) => {
-    Alert.alert('Excluir registro', `Remover "${session?.workoutName || 'Treino'}" do histórico?`, [
+    Alert.alert('Excluir registo', `Remover "${session?.workoutName || 'Treino'}" do histórico?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
         text: 'Excluir',
@@ -146,7 +146,7 @@ export default function EvolutionScreen({
 
       {items.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>Nenhum treino registrado ainda.</Text>
+          <Text style={styles.emptyText}>Nenhum treino registado ainda.</Text>
         </View>
       ) : (
         items.map((session, idx) => {
