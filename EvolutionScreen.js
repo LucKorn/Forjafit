@@ -1,418 +1,426 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  Modal,
+  StyleSheet,
+  Alert,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
-import { triggerLightTap } from './feedback';
 
-const MONTH_NAMES = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
-];
+const TrashIcon = Icons.Trash2 || View;
+const MapIcon = Icons.MapPin || Icons.Navigation || View;
+const DumbbellIcon = Icons.Dumbbell || View;
+const XIcon = Icons.X || View;
 
-export default function EvolutionScreen({ history = [], onDeleteSession, onClearMonthHistory }) {
-  const safeHistory = Array.isArray(history) ? history : [];
+const formatHMS = (s) => {
+  const t = Math.max(0, Math.floor(s || 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+const buildHistoryMapHtml = (coords = []) => {
+  const list = Array.isArray(coords) ? coords : [];
+  if (!list.length) {
+    return `<!DOCTYPE html><html><body style="margin:0;background:#0b0f17;color:#9ca3af;display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">Sem coordenadas GPS salvas nesta sessão</body></html>`;
+  }
+  const last = list[list.length - 1];
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-attribution,.leaflet-control-zoom{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:false}).setView([${last.latitude},${last.longitude}],15);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(map);const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){const poly=L.polyline(ll,{color:'#f97316',weight:5}).addTo(map);map.fitBounds(poly.getBounds(),{padding:[32,32]});}else{L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#f97316',fillOpacity:1}).addTo(map);}</script></body></html>`;
+};
+
+export default function EvolutionScreen({
+  history = [],
+  onDeleteSession,
+  onClearMonthHistory,
+}) {
+  const [selectedSession, setSelectedSession] = useState(null);
+
   const now = new Date();
-  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
-  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
-  const [filterCode, setFilterCode] = useState('Todos');
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
 
-  const changeMonth = (delta) => {
-    triggerLightTap();
-    let m = selectedMonth + delta;
-    let y = selectedYear;
-    if (m < 0) {
-      m = 11;
-      y -= 1;
-    } else if (m > 11) {
-      m = 0;
-      y += 1;
-    }
-    setSelectedMonth(m);
-    setSelectedYear(y);
-  };
+  const items = Array.isArray(history) ? history : [];
 
-  const monthAllSessions = useMemo(() => {
-    return safeHistory.filter((item) => {
-      const d = new Date(item?.timestamp || 0);
-      return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
-    });
-  }, [safeHistory, selectedMonth, selectedYear]);
-
-  const filteredSessions = useMemo(() => {
-    if (filterCode === 'Todos') return monthAllSessions;
-    return monthAllSessions.filter((s) => {
-      const code = String(s?.workoutCode || s?.workoutName || '');
-      if (filterCode === 'Tr. A') return /a|empurrar/i.test(code);
-      if (filterCode === 'Tr. B') return /b|puxar/i.test(code);
-      return true;
-    });
-  }, [monthAllSessions, filterCode]);
-
-  const totalVolume = useMemo(
-    () => filteredSessions.reduce((sum, s) => sum + (Number(s?.volumeKg) || 0), 0),
-    [filteredSessions]
+  const monthItems = useMemo(
+    () =>
+      items.filter((item) => {
+        const d = new Date(item?.timestamp || 0);
+        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+      }),
+    [items, currentMonth, currentYear]
   );
 
-  const weeklyTons = useMemo(() => {
-    const weeks = [0, 0, 0, 0];
-    filteredSessions.forEach((s) => {
-      const day = new Date(s?.timestamp || 0).getDate();
-      const idx = Math.min(3, Math.floor((day - 1) / 7));
-      weeks[idx] += Number(s?.volumeKg) || 0;
-    });
-    return weeks.map((kg) => Number((kg / 1000).toFixed(1)));
-  }, [filteredSessions]);
+  const totalCardioKm = useMemo(
+    () =>
+      items
+        .filter((i) => i?.type === 'cardio')
+        .reduce((acc, i) => acc + (Number(i?.distanceKm) || 0), 0),
+    [items]
+  );
 
-  const maxTon = Math.max(1, ...weeklyTons);
-  const avgWeeklyKg = Math.round(totalVolume / 4);
+  const totalStrengthKg = useMemo(
+    () =>
+      items
+        .filter((i) => i?.type !== 'cardio')
+        .reduce((acc, i) => acc + (Number(i?.volumeKg) || 0), 0),
+    [items]
+  );
 
   const confirmDelete = (session) => {
-    triggerLightTap();
-    Alert.alert(
-      'Excluir Treino Realizado',
-      `Deseja remover "${session.workoutName}" (${session.dateLabel})?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: () => onDeleteSession && onDeleteSession(session.id),
+    Alert.alert('Excluir registro', `Remover "${session?.workoutName || 'Treino'}" do histórico?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: () => {
+          if (selectedSession?.id === session?.id) setSelectedSession(null);
+          onDeleteSession?.(session?.id);
         },
-      ],
-      { userInterfaceStyle: 'dark' }
-    );
+      },
+    ]);
   };
 
   const confirmClearMonth = () => {
-    triggerLightTap();
-    Alert.alert(
-      'Limpar Mês',
-      `Excluir todos os ${monthAllSessions.length} registros de ${MONTH_NAMES[selectedMonth]} ${selectedYear}?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir Tudo',
-          style: 'destructive',
-          onPress: () =>
-            onClearMonthHistory && onClearMonthHistory(selectedMonth, selectedYear),
+    Alert.alert('Limpar mês atual', 'Remover todas as sessões deste mês?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Limpar',
+        style: 'destructive',
+        onPress: () => {
+          setSelectedSession(null);
+          onClearMonthHistory?.(currentMonth, currentYear);
         },
-      ],
-      { userInterfaceStyle: 'dark' }
-    );
+      },
+    ]);
   };
 
+  const elevationBars = useMemo(() => {
+    const pts = Array.isArray(selectedSession?.elevationPoints) ? selectedSession.elevationPoints : [];
+    if (!pts.length) return null;
+    const minE = Math.min(...pts);
+    const maxE = Math.max(...pts);
+    const span = Math.max(1, maxE - minE);
+    const sampled = pts.length > 36 ? pts.filter((_, i) => i % Math.ceil(pts.length / 36) === 0) : pts;
+    return {
+      minE: Math.round(minE),
+      maxE: Math.round(maxE),
+      bars: sampled.map((v) => Math.max(12, Math.round(((v - minE) / span) * 100))),
+    };
+  }, [selectedSession]);
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.monthCard}>
-        <TouchableOpacity style={styles.arrowBtn} onPress={() => changeMonth(-1)}>
-          <ChevronLeft size={18} color={COLORS.text} />
-        </TouchableOpacity>
-        <View style={{ alignItems: 'center' }}>
-          <Text style={styles.monthEyebrow}>MÊS SELECIONADO</Text>
-          <Text style={styles.monthTitle}>
-            {MONTH_NAMES[selectedMonth]} {selectedYear}
+    <ScrollView contentContainerStyle="{styles.content}" style="{styles.container}">
+      <View style="{styles.headerRow}">
+        <View>
+          <Text style="{styles.eyebrow}">Histórico & Métricas</Text>
+          <Text style="{styles.title}">Evolução</Text>
+        </View>
+        {monthItems.length > 0 && (
+          <TouchableOpacity onPress="{confirmClearMonth}" style="{styles.clearBtn}">
+            <Text style="{styles.clearBtnText}">Limpar mês</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <View style="{styles.summaryRow}">
+        <View style="{styles.summaryCard}">
+          <Text style="{styles.summaryLabel}">Sessões</Text>
+          <Text style="{styles.summaryValue}">{items.length}</Text>
+        </View>
+        <View style="{styles.summaryCard}">
+          <Text style="{styles.summaryLabel}">Cardio total</Text>
+          <Text COLORS.orange color: style="{[styles.summaryValue," { }]}>
+            {totalCardioKm.toFixed(2).replace('.', ',')} km
           </Text>
         </View>
-        <TouchableOpacity style={styles.arrowBtn} onPress={() => changeMonth(1)}>
-          <ChevronRight size={18} color={COLORS.text} />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.kpiRow}>
-        <View style={styles.kpiBox}>
-          <Text style={styles.kpiLabel}>TREINOS</Text>
-          <Text style={styles.kpiValue}>{filteredSessions.length}</Text>
-          <Text style={[styles.kpiSub, { color: COLORS.green }]}>Concluídos</Text>
-        </View>
-
-        <View style={styles.kpiBox}>
-          <Text style={styles.kpiLabel}>VOLUME MÊS</Text>
-          <Text style={[styles.kpiValue, { color: COLORS.orange, fontSize: 17 }]}>
-            {totalVolume.toLocaleString('pt-BR')} kg
-          </Text>
-          <Text style={styles.kpiSub}>Acumulado</Text>
-        </View>
-
-        <View style={styles.kpiBox}>
-          <Text style={styles.kpiLabel}>MÉDIA SEM.</Text>
-          <Text style={[styles.kpiValue, { color: COLORS.amber, fontSize: 17 }]}>
-            {avgWeeklyKg.toLocaleString('pt-BR')} kg
-          </Text>
-          <Text style={styles.kpiSub}>Por semana</Text>
+        <View style="{styles.summaryCard}">
+          <Text style="{styles.summaryLabel}">Volume</Text>
+          <Text '#38bdf8' color: style="{[styles.summaryValue," { }]}>{totalStrengthKg} kg</Text>
         </View>
       </View>
 
-      <View style={styles.chartCard}>
-        <View style={styles.chartTop}>
-          <View>
-            <Text style={styles.chartTitle}>Semanas do Mês</Text>
-            <Text style={styles.chartSub}>
-              {MONTH_NAMES[selectedMonth]} {selectedYear}
-            </Text>
-          </View>
-
-          <View style={styles.filterGroup}>
-            {['Todos', 'Tr. A', 'Tr. B'].map((pill) => {
-              const active = filterCode === pill;
-              return (
-                <TouchableOpacity
-                  key={pill}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                  onPress={() => {
-                    triggerLightTap();
-                    setFilterCode(pill);
-                  }}
-                >
-                  <Text
-                    style={[styles.filterText, active && styles.filterTextActive]}
-                  >
-                    {pill}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-
-        <View style={styles.barsContainer}>
-          {weeklyTons.map((ton, idx) => {
-            const pct = Math.round((ton / maxTon) * 100);
-            return (
-              <View key={idx} style={styles.barColumn}>
-                <Text style={styles.barValue}>{ton.toFixed(1)}t</Text>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        height: `${Math.max(pct, ton > 0 ? 18 : 6)}%`,
-                        backgroundColor: ton > 0 ? COLORS.orange : COLORS.borderLight,
-                      },
-                    ]}
-                  />
-                </View>
-                <Text style={[styles.barWeek, ton > 0 && { color: COLORS.orange }]}>
-                  Sem {idx + 1}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={styles.sessionsHeader}>
-        <Text style={styles.sessionsTitle}>Sessões do Mês</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={styles.countPill}>
-            <Text style={styles.countPillText}>{filteredSessions.length} registros</Text>
-          </View>
-          {monthAllSessions.length > 0 && (
-            <TouchableOpacity style={styles.clearBtn} onPress={confirmClearMonth}>
-              <Trash2 size={13} color={COLORS.red} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {filteredSessions.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Nenhuma sessão registrada neste período.</Text>
+      {items.length === 0 ? (
+        <View style="{styles.emptyCard}">
+          <Text style="{styles.emptyText}">Nenhum treino registrado ainda.</Text>
         </View>
       ) : (
-        filteredSessions.map((session, idx) => (
-          <View
-            key={session?.id || `s-${idx}`}
-            style={[
-              styles.sessionCard,
-              {
-                borderLeftWidth: 3,
-                borderLeftColor:
-                  session.type === 'cardio'
-                    ? COLORS.blue
-                    : /b|puxar/i.test(session.workoutName)
-                    ? COLORS.green
-                    : COLORS.orange,
-              },
-            ]}
-          >
-            <View style={{ flex: 1 }}>
-              <View style={styles.sessionTop}>
-                <Text style={styles.sessionName} numberOfLines={1}>
-                  {session.workoutName}
-                </Text>
-                <Text style={styles.sessionDate}>{session.dateLabel}</Text>
+        items.map((session, idx) => {
+          const isCardio = session?.type === 'cardio';
+          const routeCount = Array.isArray(session?.routeCoords) ? session.routeCoords.length : 0;
+          return (
+            <TouchableOpacity && `hist-${idx}`} isCardio key="{session?.id" onPress="{()" style="{[styles.sessionCard," styles.cardioCard]} ||> setSelectedSession(session)}
+              activeOpacity={0.85}
+            >
+              <View : ? isCardio style="{[styles.iconBox," styles.iconCardio styles.iconStrength]}>
+                {isCardio ? (
+                  <MapIcon color="{COLORS.orange}" size="{18}"/>
+                ) : (
+                  <DumbbellIcon color="#38bdf8" size="{18}"/>
+                )}
               </View>
-              <Text style={styles.sessionSummary}>{session.summaryText}</Text>
+
+              <View 1 flex: style="{{" }}>
+                <Text style="{styles.sessionTitle}">{session?.workoutName || 'Treino'}</Text>
+                <Text style="{styles.sessionMeta}">
+                  {session?.dateLabel || ''} •{' '}
+                  {isCardio
+                    ? `${Number(session?.distanceKm || 0).toFixed(2).replace('.', ',')} km • ${session?.avgPace || '--:-- /km'}`
+                    : `${session?.volumeKg || 0} kg • ${session?.durationMin || 0} min`}
+                </Text>
+                <Text style="{styles.tapHint}">
+                  {isCardio
+                    ? routeCount > 0
+                      ? `Toque para ver rota GPS (${routeCount} pts) e parciais`
+                      : 'Toque para ver detalhes do cardio'
+                    : 'Toque para ver detalhes da sessão'}
+                </Text>
+              </View>
+
+              <TouchableOpacity onPress="{(e)" style="{styles.deleteBtn}"> {
+                  e.stopPropagation?.();
+                  confirmDelete(session);
+                }}
+              >
+                <TrashIcon color="#f87171" size="{16}"/>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          );
+        })
+      )}
+
+      <Modal animationType="slide" onRequestClose="{()" transparent visible="{Boolean(selectedSession)}"> setSelectedSession(null)}
+      >
+        <View style="{styles.modalBackdrop}">
+          <View style="{styles.modalCard}">
+            <View style="{styles.modalHeader}">
+              <View 1 flex: style="{{" }}>
+                <Text style="{styles.modalTitle}">{selectedSession?.workoutName || 'Detalhes'}</Text>
+                <Text style="{styles.modalSub}">{selectedSession?.dateLabel || ''}</Text>
+              </View>
+              <TouchableOpacity onPress="{()" style="{styles.closeModalBtn}"> setSelectedSession(null)}>
+                <XIcon color="#fff" size="{18}"/>
+              </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              style={styles.delBtn}
-              onPress={() => confirmDelete(session)}
-            >
-              <Trash2 size={15} color={COLORS.red} />
-            </TouchableOpacity>
+            <ScrollView contentContainerStyle="{styles.modalBody}">
+              {selectedSession?.type === 'cardio' ? (
+                <>
+                  <View style="{styles.mapBox}">
+                    <WebView 1 buildHistoryMapHtml(selectedSession?.routeCoords) domStorageEnabled flex: html: javaScriptEnabled originWhitelist="{['*']}" source="{{" style="{{" }}/>
+                  </View>
+
+                  <View style="{styles.statsGrid}">
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Distância</Text>
+                      <Text COLORS.orange color: style="{[styles.statVal," { }]}>
+                        {Number(selectedSession?.distanceKm || 0).toFixed(2).replace('.', ',')} km
+                      </Text>
+                    </View>
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Tempo</Text>
+                      <Text style="{styles.statVal}">
+                        {selectedSession?.elapsedSec
+                          ? formatHMS(selectedSession.elapsedSec)
+                          : `${selectedSession?.durationMin || 0} min`}
+                      </Text>
+                    </View>
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Pace</Text>
+                      <Text style="{styles.statVal}">{selectedSession?.avgPace || '--:-- /km'}</Text>
+                    </View>
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Elevação</Text>
+                      <Text '#4ade80' color: style="{[styles.statVal," { }]}>
+                        +{selectedSession?.elevationGain || 0} / -{selectedSession?.elevationLoss || 0}m
+                      </Text>
+                    </View>
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Calorias</Text>
+                      <Text COLORS.orange color: style="{[styles.statVal," { }]}>
+                        {selectedSession?.caloriesActive || 0} / {selectedSession?.caloriesTotal || 0} kcal
+                      </Text>
+                    </View>
+                    <View style="{styles.statBox}">
+                      <Text style="{styles.statLabel}">Pontos GPS</Text>
+                      <Text style="{styles.statVal}">
+                        {Array.isArray(selectedSession?.routeCoords) ? selectedSession.routeCoords.length : 0}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {elevationBars && (
+                    <View style="{styles.detailPanel}">
+                      <Text style="{styles.panelTitle}">
+                        Elevação ({elevationBars.minE}m – {elevationBars.maxE}m)
+                      </Text>
+                      <View style="{styles.elevChart}">
+                        {elevationBars.bars.map((pct, i) => (
+                          <View `${pct}%` height: key="{i}" style="{[styles.elevBar," { }]}/>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  {Array.isArray(selectedSession?.splits) && selectedSession.splits.length > 0 && (
+                    <View style="{styles.detailPanel}">
+                      <Text style="{styles.panelTitle}">Parciais por km</Text>
+                      {selectedSession.splits.map((sp) => (
+                        <View key="{`sp-${sp.km}`}" style="{styles.splitRow}">
+                          <Text style="{styles.splitText}">Km {sp.km}</Text>
+                          <Text style="{styles.splitText}">{formatHMS(sp.timeSec)}</Text>
+                          <Text style="{styles.splitText}">{sp.paceStr}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </>
+              ) : (
+                <View style="{styles.detailPanel}">
+                  <Text style="{styles.panelTitle}">Resumo da musculação</Text>
+                  <Text style="{styles.statVal}">Volume total: {selectedSession?.volumeKg || 0} kg</Text>
+                  <Text style="{styles.sessionMeta}">
+                    Duração: {selectedSession?.durationMin || 0} min • Séries: {selectedSession?.completedSets || 0}
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
           </View>
-        ))
-      )}
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
-  content: { padding: 14, paddingBottom: 32 },
-  monthCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 12,
+  content: { padding: 16, paddingBottom: 36 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  eyebrow: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700' },
+  title: { color: COLORS.text, fontSize: 26, fontWeight: '900' },
+  clearBtn: {
+    backgroundColor: 'rgba(239,68,68,0.16)',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 12,
-  },
-  arrowBtn: {
-    width: 36,
-    height: 36,
+    borderColor: 'rgba(239,68,68,0.4)',
     borderRadius: 10,
-    backgroundColor: COLORS.cardElevated,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  monthEyebrow: {
-    color: COLORS.textSecondary,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.9,
-  },
-  monthTitle: { color: COLORS.text, fontSize: 17, fontWeight: '900', marginTop: 2 },
-  kpiRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  kpiBox: {
+  clearBtnText: { color: '#fca5a5', fontSize: 12, fontWeight: '800' },
+  summaryRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  summaryCard: {
     flex: 1,
     backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     borderRadius: 14,
     padding: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
-  kpiLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  kpiValue: { color: COLORS.text, fontSize: 22, fontWeight: '900', marginTop: 4 },
-  kpiSub: { color: COLORS.textSecondary, fontSize: 11, marginTop: 2 },
-  chartCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 18,
-  },
-  chartTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-    gap: 8,
-  },
-  chartTitle: { color: COLORS.text, fontSize: 16, fontWeight: '800' },
-  chartSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 1 },
-  filterGroup: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.bg,
-    borderRadius: 10,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  filterPill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  filterPillActive: { backgroundColor: COLORS.orange },
-  filterText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
-  filterTextActive: { color: '#fff', fontWeight: '800' },
-  barsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-end',
-    height: 150,
-  },
-  barColumn: { alignItems: 'center', flex: 1 },
-  barValue: { color: COLORS.text, fontSize: 12, fontWeight: '800', marginBottom: 6 },
-  barTrack: {
-    width: 44,
-    height: 104,
-    borderRadius: 10,
-    backgroundColor: COLORS.cardElevated,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-  },
-  barFill: { width: '100%', borderRadius: 10 },
-  barWeek: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', marginTop: 8 },
-  sessionsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  sessionsTitle: { color: COLORS.text, fontSize: 17, fontWeight: '800' },
-  countPill: {
+  summaryLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
+  summaryValue: { color: COLORS.text, fontSize: 16, fontWeight: '900', marginTop: 4 },
+  emptyCard: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  countPillText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '700' },
-  clearBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: COLORS.redDim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyBox: {
-    backgroundColor: COLORS.card,
     borderRadius: 14,
     padding: 20,
-    borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
   },
   emptyText: { color: COLORS.textSecondary, fontSize: 13 },
   sessionCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
     marginBottom: 10,
-    gap: 10,
   },
-  sessionTop: {
+  cardioCard: { borderColor: 'rgba(249,115,22,0.45)' },
+  iconBox: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  iconCardio: { backgroundColor: 'rgba(249,115,22,0.16)' },
+  iconStrength: { backgroundColor: 'rgba(56,189,248,0.16)' },
+  sessionTitle: { color: COLORS.text, fontSize: 15, fontWeight: '800' },
+  sessionMeta: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
+  tapHint: { color: COLORS.orange, fontSize: 11, fontWeight: '700', marginTop: 4 },
+  deleteBtn: { padding: 8 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.78)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    maxHeight: '90%',
+    backgroundColor: COLORS.bg,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1.5,
+    borderColor: COLORS.orange,
+    overflow: 'hidden',
+  },
+  modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    padding: 16,
+    backgroundColor: COLORS.card,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
-  sessionName: { color: COLORS.text, fontSize: 15, fontWeight: '800', flex: 1 },
-  sessionDate: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
-  sessionSummary: { color: COLORS.textSecondary, fontSize: 12, marginTop: 4, lineHeight: 17 },
-  delBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
+  modalTitle: { color: COLORS.text, fontSize: 18, fontWeight: '900' },
+  modalSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 2 },
+  closeModalBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: COLORS.cardElevated,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  modalBody: { padding: 14, paddingBottom: 32 },
+  mapBox: {
+    height: 230,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    marginBottom: 12,
+    backgroundColor: '#0b0f17',
+  },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8, marginBottom: 12 },
+  statBox: {
+    width: '32%',
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 10,
+  },
+  statLabel: { color: COLORS.textMuted, fontSize: 10, fontWeight: '700' },
+  statVal: { color: COLORS.text, fontSize: 13, fontWeight: '900', marginTop: 3 },
+  detailPanel: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+  },
+  panelTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginBottom: 8 },
+  elevChart: { height: 56, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  elevBar: { flex: 1, backgroundColor: '#22c55e', borderTopLeftRadius: 2, borderTopRightRadius: 2 },
+  splitRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  splitText: { color: COLORS.text, fontSize: 12, fontWeight: '700' },
 });
-            
