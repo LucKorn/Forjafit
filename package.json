@@ -26,5 +26,9 @@
     "react-native-svg": "15.2.0",
     "react-native-webview": "13.10.5"
   },
+  "resolutions": {
+    "sax": "1.4.1"
+  },
   "private": true
 }
+
