@@ -114,65 +114,68 @@ export default function EvolutionScreen({
   }, [selectedSession]);
 
   return (
-    <ScrollView contentContainerStyle="{styles.content}" style="{styles.container}">
-      <View style="{styles.headerRow}">
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.headerRow}>
         <View>
-          <Text style="{styles.eyebrow}">Histórico & Métricas</Text>
-          <Text style="{styles.title}">Evolução</Text>
+          <Text style={styles.eyebrow}>Histórico & Métricas</Text>
+          <Text style={styles.title}>Evolução</Text>
         </View>
         {monthItems.length > 0 && (
-          <TouchableOpacity onPress="{confirmClearMonth}" style="{styles.clearBtn}">
-            <Text style="{styles.clearBtnText}">Limpar mês</Text>
+          <TouchableOpacity style={styles.clearBtn} onPress={confirmClearMonth}>
+            <Text style={styles.clearBtnText}>Limpar mês</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      <View style="{styles.summaryRow}">
-        <View style="{styles.summaryCard}">
-          <Text style="{styles.summaryLabel}">Sessões</Text>
-          <Text style="{styles.summaryValue}">{items.length}</Text>
+      <View style={styles.summaryRow}>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Sessões</Text>
+          <Text style={styles.summaryValue}>{items.length}</Text>
         </View>
-        <View style="{styles.summaryCard}">
-          <Text style="{styles.summaryLabel}">Cardio total</Text>
-          <Text COLORS.orange color: style="{[styles.summaryValue," { }]}>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Cardio total</Text>
+          <Text style={[styles.summaryValue, { color: COLORS.orange }]}>
             {totalCardioKm.toFixed(2).replace('.', ',')} km
           </Text>
         </View>
-        <View style="{styles.summaryCard}">
-          <Text style="{styles.summaryLabel}">Volume</Text>
-          <Text '#38bdf8' color: style="{[styles.summaryValue," { }]}>{totalStrengthKg} kg</Text>
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Volume</Text>
+          <Text style={[styles.summaryValue, { color: '#38bdf8' }]}>{totalStrengthKg} kg</Text>
         </View>
       </View>
 
       {items.length === 0 ? (
-        <View style="{styles.emptyCard}">
-          <Text style="{styles.emptyText}">Nenhum treino registrado ainda.</Text>
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyText}>Nenhum treino registrado ainda.</Text>
         </View>
       ) : (
         items.map((session, idx) => {
           const isCardio = session?.type === 'cardio';
           const routeCount = Array.isArray(session?.routeCoords) ? session.routeCoords.length : 0;
           return (
-            <TouchableOpacity && `hist-${idx}`} isCardio key="{session?.id" onPress="{()" style="{[styles.sessionCard," styles.cardioCard]} ||> setSelectedSession(session)}
+            <TouchableOpacity
+              key={session?.id || `hist-${idx}`}
+              style={[styles.sessionCard, isCardio && styles.cardioCard]}
+              onPress={() => setSelectedSession(session)}
               activeOpacity={0.85}
             >
-              <View : ? isCardio style="{[styles.iconBox," styles.iconCardio styles.iconStrength]}>
+              <View style={[styles.iconBox, isCardio ? styles.iconCardio : styles.iconStrength]}>
                 {isCardio ? (
-                  <MapIcon color="{COLORS.orange}" size="{18}"/>
+                  <MapIcon size={18} color={COLORS.orange} />
                 ) : (
-                  <DumbbellIcon color="#38bdf8" size="{18}"/>
+                  <DumbbellIcon size={18} color="#38bdf8" />
                 )}
               </View>
 
-              <View 1 flex: style="{{" }}>
-                <Text style="{styles.sessionTitle}">{session?.workoutName || 'Treino'}</Text>
-                <Text style="{styles.sessionMeta}">
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sessionTitle}>{session?.workoutName || 'Treino'}</Text>
+                <Text style={styles.sessionMeta}>
                   {session?.dateLabel || ''} •{' '}
                   {isCardio
                     ? `${Number(session?.distanceKm || 0).toFixed(2).replace('.', ',')} km • ${session?.avgPace || '--:-- /km'}`
                     : `${session?.volumeKg || 0} kg • ${session?.durationMin || 0} min`}
                 </Text>
-                <Text style="{styles.tapHint}">
+                <Text style={styles.tapHint}>
                   {isCardio
                     ? routeCount > 0
                       ? `Toque para ver rota GPS (${routeCount} pts) e parciais`
@@ -181,109 +184,121 @@ export default function EvolutionScreen({
                 </Text>
               </View>
 
-              <TouchableOpacity onPress="{(e)" style="{styles.deleteBtn}"> {
+              <TouchableOpacity
+                style={styles.deleteBtn}
+                onPress={(e) => {
                   e.stopPropagation?.();
                   confirmDelete(session);
                 }}
               >
-                <TrashIcon color="#f87171" size="{16}"/>
+                <TrashIcon size={16} color="#f87171" />
               </TouchableOpacity>
             </TouchableOpacity>
           );
         })
       )}
 
-      <Modal animationType="slide" onRequestClose="{()" transparent visible="{Boolean(selectedSession)}"> setSelectedSession(null)}
+      <Modal
+        visible={Boolean(selectedSession)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedSession(null)}
       >
-        <View style="{styles.modalBackdrop}">
-          <View style="{styles.modalCard}">
-            <View style="{styles.modalHeader}">
-              <View 1 flex: style="{{" }}>
-                <Text style="{styles.modalTitle}">{selectedSession?.workoutName || 'Detalhes'}</Text>
-                <Text style="{styles.modalSub}">{selectedSession?.dateLabel || ''}</Text>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>{selectedSession?.workoutName || 'Detalhes'}</Text>
+                <Text style={styles.modalSub}>{selectedSession?.dateLabel || ''}</Text>
               </View>
-              <TouchableOpacity onPress="{()" style="{styles.closeModalBtn}"> setSelectedSession(null)}>
-                <XIcon color="#fff" size="{18}"/>
+              <TouchableOpacity style={styles.closeModalBtn} onPress={() => setSelectedSession(null)}>
+                <XIcon size={18} color="#fff" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView contentContainerStyle="{styles.modalBody}">
+            <ScrollView contentContainerStyle={styles.modalBody}>
               {selectedSession?.type === 'cardio' ? (
                 <>
-                  <View style="{styles.mapBox}">
-                    <WebView 1 buildHistoryMapHtml(selectedSession?.routeCoords) domStorageEnabled flex: html: javaScriptEnabled originWhitelist="{['*']}" source="{{" style="{{" }}/>
+                  <View style={styles.mapBox}>
+                    <WebView
+                      originWhitelist={['*']}
+                      source={{ html: buildHistoryMapHtml(selectedSession?.routeCoords) }}
+                      style={{ flex: 1 }}
+                      javaScriptEnabled
+                      domStorageEnabled
+                    />
                   </View>
 
-                  <View style="{styles.statsGrid}">
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Distância</Text>
-                      <Text COLORS.orange color: style="{[styles.statVal," { }]}>
+                  <View style={styles.statsGrid}>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Distância</Text>
+                      <Text style={[styles.statVal, { color: COLORS.orange }]}>
                         {Number(selectedSession?.distanceKm || 0).toFixed(2).replace('.', ',')} km
                       </Text>
                     </View>
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Tempo</Text>
-                      <Text style="{styles.statVal}">
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Tempo</Text>
+                      <Text style={styles.statVal}>
                         {selectedSession?.elapsedSec
                           ? formatHMS(selectedSession.elapsedSec)
                           : `${selectedSession?.durationMin || 0} min`}
                       </Text>
                     </View>
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Pace</Text>
-                      <Text style="{styles.statVal}">{selectedSession?.avgPace || '--:-- /km'}</Text>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Pace</Text>
+                      <Text style={styles.statVal}>{selectedSession?.avgPace || '--:-- /km'}</Text>
                     </View>
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Elevação</Text>
-                      <Text '#4ade80' color: style="{[styles.statVal," { }]}>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Elevação</Text>
+                      <Text style={[styles.statVal, { color: '#4ade80' }]}>
                         +{selectedSession?.elevationGain || 0} / -{selectedSession?.elevationLoss || 0}m
                       </Text>
                     </View>
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Calorias</Text>
-                      <Text COLORS.orange color: style="{[styles.statVal," { }]}>
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Calorias</Text>
+                      <Text style={[styles.statVal, { color: COLORS.orange }]}>
                         {selectedSession?.caloriesActive || 0} / {selectedSession?.caloriesTotal || 0} kcal
                       </Text>
                     </View>
-                    <View style="{styles.statBox}">
-                      <Text style="{styles.statLabel}">Pontos GPS</Text>
-                      <Text style="{styles.statVal}">
+                    <View style={styles.statBox}>
+                      <Text style={styles.statLabel}>Pontos GPS</Text>
+                      <Text style={styles.statVal}>
                         {Array.isArray(selectedSession?.routeCoords) ? selectedSession.routeCoords.length : 0}
                       </Text>
                     </View>
                   </View>
 
                   {elevationBars && (
-                    <View style="{styles.detailPanel}">
-                      <Text style="{styles.panelTitle}">
+                    <View style={styles.detailPanel}>
+                      <Text style={styles.panelTitle}>
                         Elevação ({elevationBars.minE}m – {elevationBars.maxE}m)
                       </Text>
-                      <View style="{styles.elevChart}">
+                      <View style={styles.elevChart}>
                         {elevationBars.bars.map((pct, i) => (
-                          <View `${pct}%` height: key="{i}" style="{[styles.elevBar," { }]}/>
+                          <View key={i} style={[styles.elevBar, { height: `${pct}%` }]} />
                         ))}
                       </View>
                     </View>
                   )}
 
                   {Array.isArray(selectedSession?.splits) && selectedSession.splits.length > 0 && (
-                    <View style="{styles.detailPanel}">
-                      <Text style="{styles.panelTitle}">Parciais por km</Text>
+                    <View style={styles.detailPanel}>
+                      <Text style={styles.panelTitle}>Parciais por km</Text>
                       {selectedSession.splits.map((sp) => (
-                        <View key="{`sp-${sp.km}`}" style="{styles.splitRow}">
-                          <Text style="{styles.splitText}">Km {sp.km}</Text>
-                          <Text style="{styles.splitText}">{formatHMS(sp.timeSec)}</Text>
-                          <Text style="{styles.splitText}">{sp.paceStr}</Text>
+                        <View key={`sp-${sp.km}`} style={styles.splitRow}>
+                          <Text style={styles.splitText}>Km {sp.km}</Text>
+                          <Text style={styles.splitText}>{formatHMS(sp.timeSec)}</Text>
+                          <Text style={styles.splitText}>{sp.paceStr}</Text>
                         </View>
                       ))}
                     </View>
                   )}
                 </>
               ) : (
-                <View style="{styles.detailPanel}">
-                  <Text style="{styles.panelTitle}">Resumo da musculação</Text>
-                  <Text style="{styles.statVal}">Volume total: {selectedSession?.volumeKg || 0} kg</Text>
-                  <Text style="{styles.sessionMeta}">
+                <View style={styles.detailPanel}>
+                  <Text style={styles.panelTitle}>Resumo da musculação</Text>
+                  <Text style={styles.statVal}>Volume total: {selectedSession?.volumeKg || 0} kg</Text>
+                  <Text style={styles.sessionMeta}>
                     Duração: {selectedSession?.durationMin || 0} min • Séries: {selectedSession?.completedSets || 0}
                   </Text>
                 </View>
