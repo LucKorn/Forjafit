@@ -73,9 +73,46 @@ export default function App() {
     saveAppData(nextData);
   };
 
+  const rotateWorkoutsQueue = (workouts, finishedSession, activeWorkoutRef) => {
+    const list = Array.isArray(workouts) ? [...workouts] : [];
+    if (list.length <= 1) return list;
+
+    const candidates = [
+      finishedSession?.workoutId,
+      activeWorkoutRef?.id,
+      finishedSession?.workoutCode,
+      activeWorkoutRef?.code,
+      finishedSession?.workoutName,
+      activeWorkoutRef?.name,
+    ].filter(Boolean);
+
+    let foundIndex = -1;
+    for (const candidate of candidates) {
+      foundIndex = list.findIndex(
+        (w) =>
+          w &&
+          (w.id === candidate ||
+            (w.code && String(w.code).toLowerCase() === String(candidate).toLowerCase()) ||
+            (w.name && String(w.name).toLowerCase() === String(candidate).toLowerCase()))
+      );
+      if (foundIndex !== -1) break;
+    }
+
+    if (foundIndex === -1) return list;
+    const [doneItem] = list.splice(foundIndex, 1);
+    list.push(doneItem);
+    return list;
+  };
+
   const handleFinishWorkout = (sessionRecord) => {
     const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
-    persist({ ...appData, history: [sessionRecord, ...currentHistory] });
+    const nextWorkouts = rotateWorkoutsQueue(appData?.workouts, sessionRecord, activeWorkout);
+
+    persist({
+      ...appData,
+      workouts: nextWorkouts,
+      history: [sessionRecord, ...currentHistory],
+    });
     setActiveWorkout(null);
     setRestSeconds(null);
     setActiveTab('evolucao');
@@ -101,9 +138,14 @@ export default function App() {
     const currentBody = Array.isArray(appData?.bodyHistory) ? appData.bodyHistory : [];
     const nextProfile = {
       ...(appData?.bodyProfile || INITIAL_DATA.bodyProfile),
-      heightCm: record.heightCm, weightKg: record.weightKg, armCm: record.armCm,
-      chestCm: record.chestCm, waistCm: record.waistCm, abdomenCm: record.abdomenCm,
-      thighCm: record.thighCm, calfCm: record.calfCm,
+      heightCm: record.heightCm,
+      weightKg: record.weightKg,
+      armCm: record.armCm,
+      chestCm: record.chestCm,
+      waistCm: record.waistCm,
+      abdomenCm: record.abdomenCm,
+      thighCm: record.thighCm,
+      calfCm: record.calfCm,
     };
     persist({ ...appData, bodyProfile: nextProfile, bodyHistory: [record, ...currentBody] });
   };
@@ -126,6 +168,7 @@ export default function App() {
     setRestSeconds(null);
     setActiveTab('treinos');
   };
+
   return (
     <ErrorBoundary onReset={resetToHome}>
       <SafeAreaView style={styles.safe}>
