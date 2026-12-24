@@ -281,26 +281,15 @@ export default function WorkoutScreen({
           <TimerIcon size={16} color={COLORS.orange} />
           <Text style={styles.restTitle}>Descanso (s)</Text>
         </View>
-        <View style={styles.restInputRow}>
-          <TextInput
-            style={styles.restInput}
-            value={restInput}
-            onChangeText={handleRestInputChange}
-            keyboardType="number-pad"
-            placeholder="60"
-            placeholderTextColor={COLORS.textMuted}
-            maxLength={4}
-          />
-          <TouchableOpacity
-            style={styles.openPopupBtn}
-            onPress={() => {
-              safeTap(FeedbackMod?.triggerLightTap);
-              triggerRestSafely(currentRestSeconds);
-            }}
-          >
-            <Text style={styles.openPopupText}>Abrir popup</Text>
-          </TouchableOpacity>
-        </View>
+        <TextInput
+          style={styles.restInput}
+          value={restInput}
+          onChangeText={handleRestInputChange}
+          keyboardType="number-pad"
+          placeholder="60"
+          placeholderTextColor={COLORS.textMuted}
+          maxLength={4}
+        />
       </View>
 
       <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
@@ -407,29 +396,19 @@ const styles = StyleSheet.create({
   },
   restTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   restTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
-  restInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   restInput: {
-    width: 78,
+    width: 96,
     backgroundColor: COLORS.bg,
     color: COLORS.orange,
     borderWidth: 1.5,
     borderColor: COLORS.orange,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontSize: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 16,
     fontWeight: '900',
     textAlign: 'center',
   },
-  openPopupBtn: {
-    backgroundColor: 'rgba(249,115,22,0.18)',
-    borderWidth: 1,
-    borderColor: COLORS.orange,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  openPopupText: { color: COLORS.orange, fontSize: 12, fontWeight: '800' },
   list: { padding: 14, paddingBottom: 36 },
   emptyCard: {
     backgroundColor: COLORS.card,
