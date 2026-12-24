@@ -14,7 +14,6 @@ import * as FeedbackMod from './feedback';
 
 const BackIcon = Icons.ArrowLeft || View;
 const CheckIcon = Icons.Check || View;
-const TimerIcon = Icons.Timer || Icons.Clock || View;
 
 let KeepAwakeMod = null;
 try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
@@ -156,7 +155,6 @@ export default function WorkoutScreen({
   }, [workout?.id, workout?.exercises]);
 
   const [exercises, setExercises] = useState(() => normalizeExercises(workout));
-  const [restInput, setRestInput] = useState(String(Number(defaultRestSeconds) || 60));
   const [startedAt] = useState(() => Date.now());
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isStartingRest, setIsStartingRest] = useState(false);
@@ -164,12 +162,6 @@ export default function WorkoutScreen({
   useEffect(() => {
     setExercises(normalizeExercises(workout));
   }, [workoutSignature]);
-
-  useEffect(() => {
-    if (Number(defaultRestSeconds) > 0) {
-      setRestInput(String(Number(defaultRestSeconds)));
-    }
-  }, [defaultRestSeconds]);
 
   useEffect(() => {
     KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-workout').catch(() => {});
@@ -185,19 +177,10 @@ export default function WorkoutScreen({
     return () => clearInterval(id);
   }, [startedAt]);
 
-  const currentRestSeconds = useMemo(() => {
-    const parsed = parseInt(String(restInput || '').replace(/\D/g, ''), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.min(3600, parsed) : Number(defaultRestSeconds) || 60;
-  }, [restInput, defaultRestSeconds]);
-
-  const handleRestInputChange = (val) => {
-    const digits = String(val || '').replace(/\D/g, '');
-    setRestInput(digits);
-    const parsed = parseInt(digits, 10);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      onChangeDefaultRest?.(Math.min(3600, parsed));
-    }
-  };
+  const fallbackRestSeconds = useMemo(() => {
+    const parsed = Number(defaultRestSeconds);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.min(3600, parsed) : 60;
+  }, [defaultRestSeconds]);
 
   const handleSetChange = (exIdx, setIdx, field, value) => {
     setExercises((prev) =>
@@ -237,6 +220,7 @@ export default function WorkoutScreen({
     setIsStartingRest(true);
     requestAnimationFrame(() => {
       try {
+        onChangeDefaultRest?.(sec);
         onStartRest?.(sec);
       } finally {
         setTimeout(() => setIsStartingRest(false), 350);
@@ -264,7 +248,7 @@ export default function WorkoutScreen({
     if (nextDone) {
       safeTap(FeedbackMod?.triggerSuccessTap);
       const chosenRest =
-        Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : currentRestSeconds;
+        Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : fallbackRestSeconds;
       triggerRestSafely(chosenRest);
     } else {
       safeTap(FeedbackMod?.triggerLightTap);
@@ -348,22 +332,6 @@ export default function WorkoutScreen({
         </TouchableOpacity>
       </View>
 
-      <View style={styles.restConfigCard}>
-        <View style={styles.restTitleRow}>
-          <TimerIcon size={16} color={COLORS.orange} />
-          <Text style={styles.restTitle}>Descanso (s)</Text>
-        </View>
-        <TextInput
-          style={styles.restInput}
-          value={restInput}
-          onChangeText={handleRestInputChange}
-          keyboardType="number-pad"
-          placeholder="60"
-          placeholderTextColor={COLORS.textMuted}
-          maxLength={4}
-        />
-      </View>
-
       <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
         {exercises.length === 0 ? (
           <View style={styles.emptyCard}>
@@ -375,7 +343,7 @@ export default function WorkoutScreen({
               <View style={styles.exHeader}>
                 <Text style={styles.exName}>{ex.name}</Text>
                 <Text style={styles.exMeta}>
-                  {(ex.sets || []).length} séries • Meta: {ex.reps} reps • Descanso: {ex.restSec || currentRestSeconds}s
+                  {(ex.sets || []).length} séries • Meta: {ex.reps} reps • Descanso: {ex.restSec || fallbackRestSeconds}s
                 </Text>
               </View>
 
@@ -453,34 +421,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   finishTopText: { color: '#fff', fontSize: 12, fontWeight: '900' },
-  restConfigCard: {
-    margin: 14,
-    marginBottom: 4,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  restTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  restTitle: { color: COLORS.text, fontSize: 13, fontWeight: '800' },
-  restInput: {
-    width: 96,
-    backgroundColor: COLORS.bg,
-    color: COLORS.orange,
-    borderWidth: 1.5,
-    borderColor: COLORS.orange,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 16,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
   list: { padding: 14, paddingBottom: 36 },
   emptyCard: {
     backgroundColor: COLORS.card,
