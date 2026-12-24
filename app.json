@@ -11,16 +11,6 @@
       "resizeMode": "contain",
       "backgroundColor": "#0b0f17"
     },
-    "plugins": [
-      [
-        "expo-splash-screen",
-        {
-          "backgroundColor": "#0b0f17",
-          "image": "./assets/icon.png",
-          "imageWidth": 200
-        }
-      ]
-    ],
     "android": {
       "package": "com.forjafit.app",
       "adaptiveIcon": {
