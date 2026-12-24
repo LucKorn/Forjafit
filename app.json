@@ -4,28 +4,15 @@
     "slug": "forjafit",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": false,
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#09090b"
-    },
     "android": {
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#09090b"
-      },
       "package": "com.forjafit.app",
       "permissions": [
-        "VIBRATE"
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
       ]
-    },
-    "extra": {
-      "eas": {
-        "projectId": "e0c3aaa9-8b69-42ea-9f3b-6d0b337d98a4"
-      }
     }
   }
 }
