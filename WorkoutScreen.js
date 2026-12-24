@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
-import { triggerLightTap, triggerSuccessTap } from './feedback';
+import * as FeedbackMod from './feedback';
 
 const BackIcon = Icons.ArrowLeft || View;
 const CheckIcon = Icons.Check || View;
@@ -19,8 +19,16 @@ const TimerIcon = Icons.Timer || Icons.Clock || View;
 let KeepAwakeMod = null;
 try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
 
+const safeTap = (fn) => {
+  try {
+    if (typeof fn === 'function') fn();
+  } catch (e) {}
+};
+
 const normalizeExercises = (workout) => {
   const raw = Array.isArray(workout?.exercises) ? workout.exercises : [];
+  if (!raw.length) return [];
+
   return raw.map((ex, idx) => {
     if (typeof ex === 'string') {
       return {
@@ -36,18 +44,38 @@ const normalizeExercises = (workout) => {
         ],
       };
     }
-    const targetSets = Math.max(1, Number(ex?.targetSets || ex?.sets?.length || 3));
+
     const existingSets = Array.isArray(ex?.sets) ? ex.sets : [];
-    const sets = Array.from({ length: targetSets }, (_, sIdx) => ({
-      weight: existingSets[sIdx]?.weight != null ? String(existingSets[sIdx].weight) : '',
-      reps: existingSets[sIdx]?.reps != null ? String(existingSets[sIdx].reps) : '',
-      done: Boolean(existingSets[sIdx]?.done),
-    }));
+    const targetSets = Math.max(1, Number(ex?.targetSets || existingSets.length || 3));
+    const defaultReps = ex?.reps != null ? String(ex.reps) : '10-12';
+    const defaultWeight = ex?.weight != null ? String(ex.weight) : '';
+
+    const sets = Array.from({ length: targetSets }, (_, sIdx) => {
+      const prev = existingSets[sIdx] || {};
+      const wVal =
+        prev.weight != null
+          ? String(prev.weight)
+          : prev.kg != null
+            ? String(prev.kg)
+            : defaultWeight;
+      const rVal =
+        prev.reps != null
+          ? String(prev.reps)
+          : prev.repetitions != null
+            ? String(prev.repetitions)
+            : '';
+      return {
+        weight: wVal,
+        reps: rVal,
+        done: Boolean(prev.done),
+      };
+    });
+
     return {
       id: ex?.id || `ex-${idx}`,
       name: ex?.name || `Exercício ${idx + 1}`,
       targetSets,
-      reps: ex?.reps || '10-12',
+      reps: defaultReps,
       restSec: ex?.restSec != null ? Number(ex.restSec) : null,
       sets,
     };
@@ -66,6 +94,7 @@ export default function WorkoutScreen({
   const [restInput, setRestInput] = useState(String(Number(defaultRestSeconds) || 60));
   const [startedAt] = useState(() => Date.now());
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [isStartingRest, setIsStartingRest] = useState(false);
 
   useEffect(() => {
     setExercises(normalizeExercises(workout));
@@ -93,7 +122,7 @@ export default function WorkoutScreen({
 
   const currentRestSeconds = useMemo(() => {
     const parsed = parseInt(String(restInput || '').replace(/\D/g, ''), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : Number(defaultRestSeconds) || 60;
+    return Number.isFinite(parsed) && parsed > 0 ? Math.min(3600, parsed) : Number(defaultRestSeconds) || 60;
   }, [restInput, defaultRestSeconds]);
 
   const handleRestInputChange = (val) => {
@@ -109,39 +138,72 @@ export default function WorkoutScreen({
     setExercises((prev) =>
       prev.map((ex, i) => {
         if (i !== exIdx) return ex;
-        const nextSets = ex.sets.map((s, j) => (j === setIdx ? { ...s, [field]: value } : s));
+        const nextSets = (ex.sets || []).map((s, j) =>
+          j === setIdx ? { ...s, [field]: value } : s
+        );
         return { ...ex, sets: nextSets };
       })
     );
   };
 
+  const handleAddSet = (exIdx) => {
+    safeTap(FeedbackMod?.triggerLightTap);
+    setExercises((prev) =>
+      prev.map((ex, i) => {
+        if (i !== exIdx) return ex;
+        const last = (ex.sets || [])[ex.sets.length - 1] || { weight: '', reps: '' };
+        return {
+          ...ex,
+          sets: [...(ex.sets || []), { weight: last.weight || '', reps: last.reps || '', done: false }],
+        };
+      })
+    );
+  };
+
+  const triggerRestSafely = (sec) => {
+    if (isStartingRest) return;
+    setIsStartingRest(true);
+    requestAnimationFrame(() => {
+      try {
+        onStartRest?.(sec);
+      } finally {
+        setTimeout(() => setIsStartingRest(false), 350);
+      }
+    });
+  };
+
   const handleToggleDone = (exIdx, setIdx) => {
     const targetEx = exercises[exIdx];
     const currentSet = targetEx?.sets?.[setIdx];
-    const nextDone = !currentSet?.done;
+    if (!currentSet) return;
+
+    const nextDone = !currentSet.done;
 
     setExercises((prev) =>
       prev.map((ex, i) => {
         if (i !== exIdx) return ex;
-        const nextSets = ex.sets.map((s, j) => (j === setIdx ? { ...s, done: nextDone } : s));
+        const nextSets = (ex.sets || []).map((s, j) =>
+          j === setIdx ? { ...s, done: nextDone } : s
+        );
         return { ...ex, sets: nextSets };
       })
     );
 
     if (nextDone) {
-      triggerSuccessTap();
-      const chosenRest = Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : currentRestSeconds;
-      onStartRest?.(chosenRest);
+      safeTap(FeedbackMod?.triggerSuccessTap);
+      const chosenRest =
+        Number(targetEx?.restSec) > 0 ? Number(targetEx.restSec) : currentRestSeconds;
+      triggerRestSafely(chosenRest);
     } else {
-      triggerLightTap();
+      safeTap(FeedbackMod?.triggerLightTap);
     }
   };
 
   const totalVolumeKg = useMemo(() => {
     let sum = 0;
     exercises.forEach((ex) => {
-      ex.sets.forEach((s) => {
-        if (!s.done) return;
+      (ex.sets || []).forEach((s) => {
+        if (!s?.done) return;
         const w = parseFloat(String(s.weight || '0').replace(',', '.')) || 0;
         const r = parseFloat(String(s.reps || '0').replace(',', '.')) || 0;
         sum += w * r;
@@ -153,8 +215,8 @@ export default function WorkoutScreen({
   const completedSetsCount = useMemo(() => {
     let count = 0;
     exercises.forEach((ex) => {
-      ex.sets.forEach((s) => {
-        if (s.done) count += 1;
+      (ex.sets || []).forEach((s) => {
+        if (s?.done) count += 1;
       });
     });
     return count;
@@ -169,7 +231,7 @@ export default function WorkoutScreen({
         {
           text: 'Encerrar e salvar',
           onPress: () => {
-            triggerSuccessTap();
+            safeTap(FeedbackMod?.triggerSuccessTap);
             const now = new Date();
             const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
             const durationMin = Math.max(1, Math.round(elapsedSec / 60));
@@ -217,7 +279,7 @@ export default function WorkoutScreen({
       <View style={styles.restConfigCard}>
         <View style={styles.restTitleRow}>
           <TimerIcon size={16} color={COLORS.orange} />
-          <Text style={styles.restTitle}>Descanso (segundos)</Text>
+          <Text style={styles.restTitle}>Descanso (s)</Text>
         </View>
         <View style={styles.restInputRow}>
           <TextInput
@@ -232,8 +294,8 @@ export default function WorkoutScreen({
           <TouchableOpacity
             style={styles.openPopupBtn}
             onPress={() => {
-              triggerLightTap();
-              onStartRest?.(currentRestSeconds);
+              safeTap(FeedbackMod?.triggerLightTap);
+              triggerRestSafely(currentRestSeconds);
             }}
           >
             <Text style={styles.openPopupText}>Abrir popup</Text>
@@ -241,43 +303,62 @@ export default function WorkoutScreen({
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.list}>
-        {exercises.map((ex, exIdx) => (
-          <View key={ex.id} style={styles.exCard}>
-            <View style={styles.exHeader}>
-              <Text style={styles.exName}>{ex.name}</Text>
-              <Text style={styles.exMeta}>Meta: {ex.reps} • Desc: {ex.restSec || currentRestSeconds}s</Text>
-            </View>
-
-            {ex.sets.map((s, setIdx) => (
-              <View key={`${ex.id}-s-${setIdx}`} style={[styles.setRow, s.done && styles.setRowDone]}>
-                <Text style={styles.setNum}>Série {setIdx + 1}</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="kg"
-                  placeholderTextColor={COLORS.textMuted}
-                  keyboardType="numeric"
-                  value={s.weight}
-                  onChangeText={(v) => handleSetChange(exIdx, setIdx, 'weight', v)}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="reps"
-                  placeholderTextColor={COLORS.textMuted}
-                  keyboardType="numeric"
-                  value={s.reps}
-                  onChangeText={(v) => handleSetChange(exIdx, setIdx, 'reps', v)}
-                />
-                <TouchableOpacity
-                  style={[styles.checkBtn, s.done && styles.checkBtnDone]}
-                  onPress={() => handleToggleDone(exIdx, setIdx)}
-                >
-                  <CheckIcon size={16} color="#fff" />
-                </TouchableOpacity>
-              </View>
-            ))}
+      <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        {exercises.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>Este treino não possui exercícios cadastrados.</Text>
           </View>
-        ))}
+        ) : (
+          exercises.map((ex, exIdx) => (
+            <View key={ex.id} style={styles.exCard}>
+              <View style={styles.exHeader}>
+                <Text style={styles.exName}>{ex.name}</Text>
+                <Text style={styles.exMeta}>
+                  Meta: {ex.reps} reps • Descanso: {ex.restSec || currentRestSeconds}s
+                </Text>
+              </View>
+
+              <View style={styles.colHeader}>
+                <Text style={[styles.colText, { width: 62 }]}>Série</Text>
+                <Text style={[styles.colText, { flex: 1, textAlign: 'center' }]}>Peso (kg)</Text>
+                <Text style={[styles.colText, { flex: 1, textAlign: 'center' }]}>Reps</Text>
+                <Text style={[styles.colText, { width: 42, textAlign: 'center' }]}>OK</Text>
+              </View>
+
+              {(ex.sets || []).map((s, setIdx) => (
+                <View key={`${ex.id}-s-${setIdx}`} style={[styles.setRow, s.done && styles.setRowDone]}>
+                  <Text style={styles.setNum}>#{setIdx + 1}</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="0"
+                    placeholderTextColor={COLORS.textMuted}
+                    keyboardType="decimal-pad"
+                    value={s.weight}
+                    onChangeText={(v) => handleSetChange(exIdx, setIdx, 'weight', v)}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    placeholder={String(ex.reps || '10')}
+                    placeholderTextColor={COLORS.textMuted}
+                    keyboardType="number-pad"
+                    value={s.reps}
+                    onChangeText={(v) => handleSetChange(exIdx, setIdx, 'reps', v)}
+                  />
+                  <TouchableOpacity
+                    style={[styles.checkBtn, s.done && styles.checkBtnDone]}
+                    onPress={() => handleToggleDone(exIdx, setIdx)}
+                  >
+                    <CheckIcon size={16} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              <TouchableOpacity style={styles.addSetBtn} onPress={() => handleAddSet(exIdx)}>
+                <Text style={styles.addSetText}>+ Adicionar série</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
 
         <TouchableOpacity style={styles.finishBottomBtn} onPress={handleFinishPress}>
           <Text style={styles.finishBottomText}>ENCERRAR TREINO E ROTACIONAR FILA</Text>
@@ -350,6 +431,16 @@ const styles = StyleSheet.create({
   },
   openPopupText: { color: COLORS.orange, fontSize: 12, fontWeight: '800' },
   list: { padding: 14, paddingBottom: 36 },
+  emptyCard: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 18,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  emptyText: { color: COLORS.textSecondary, fontSize: 13 },
   exCard: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
@@ -361,6 +452,14 @@ const styles = StyleSheet.create({
   exHeader: { marginBottom: 10 },
   exName: { color: COLORS.text, fontSize: 16, fontWeight: '900' },
   exMeta: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
+  colHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+    paddingHorizontal: 6,
+  },
+  colText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '800' },
   setRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -371,7 +470,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cardElevated,
   },
   setRowDone: { borderWidth: 1, borderColor: 'rgba(16,185,129,0.5)' },
-  setNum: { width: 58, color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
+  setNum: { width: 54, color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
   input: {
     flex: 1,
     backgroundColor: COLORS.bg,
@@ -380,20 +479,30 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 8,
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontSize: 13,
-    fontWeight: '700',
+    paddingVertical: 8,
+    fontSize: 14,
+    fontWeight: '800',
     textAlign: 'center',
   },
   checkBtn: {
-    width: 38,
-    height: 38,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: COLORS.borderLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   checkBtnDone: { backgroundColor: '#10b981' },
+  addSetBtn: {
+    marginTop: 4,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.borderLight,
+    alignItems: 'center',
+  },
+  addSetText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '800' },
   finishBottomBtn: {
     backgroundColor: COLORS.orange,
     borderRadius: 14,
