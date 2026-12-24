@@ -13,6 +13,11 @@
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION"
       ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e0c3aaa9-8b69-42ea-9f3b-6d0b337d98a4"
+      }
     }
   }
 }
