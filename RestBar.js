@@ -7,6 +7,8 @@ let AudioMod = null;
 try { AudioMod = require('expo-audio'); } catch (e) {}
 let ExpoAvMod = null;
 try { ExpoAvMod = require('expo-av'); } catch (e) {}
+let FileSystemMod = null;
+try { FileSystemMod = require('expo-file-system'); } catch (e) {}
 
 const bytesToBase64 = (bytes) => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -23,7 +25,7 @@ const bytesToBase64 = (bytes) => {
   return out;
 };
 
-const createBeepWavUri = (freq = 1046, durationSec = 0.28, sampleRate = 8000) => {
+const createBeepWavBytes = (freq = 1046, durationSec = 0.28, sampleRate = 8000) => {
   const numSamples = Math.floor(sampleRate * durationSec);
   const dataSize = numSamples * 2;
   const buf = new Uint8Array(44 + dataSize);
@@ -57,24 +59,49 @@ const createBeepWavUri = (freq = 1046, durationSec = 0.28, sampleRate = 8000) =>
 
   for (let i = 0; i < numSamples; i++) {
     const env = Math.min(1, i / 160, (numSamples - i) / 240);
-    const sample = Math.sin((2 * Math.PI * freq * i) / sampleRate) * env * 0.85;
+    const sample = Math.sin((2 * Math.PI * freq * i) / sampleRate) * env * 0.9;
     const val = Math.max(-32768, Math.min(32767, Math.floor(sample * 32767)));
     const off = 44 + i * 2;
     buf[off] = val & 255;
     buf[off + 1] = (val >> 8) & 255;
   }
 
-  return `data:audio/wav;base64,${bytesToBase64(buf)}`;
+  return buf;
 };
 
-const BEEP_URI = createBeepWavUri(1046, 0.32, 8000);
+const BEEP_BASE64 = bytesToBase64(createBeepWavBytes(1046, 0.32, 8000));
+const BEEP_DATA_URI = `data:audio/wav;base64,${BEEP_BASE64}`;
+
+let cachedBeepFileUri = null;
+
+const getBeepUri = async () => {
+  if (cachedBeepFileUri) return cachedBeepFileUri;
+  const baseDir = FileSystemMod?.cacheDirectory || FileSystemMod?.documentDirectory;
+  if (baseDir && typeof FileSystemMod?.writeAsStringAsync === 'function') {
+    const fileUri = `${baseDir}forjafit_rest_beep.wav`;
+    const encoding = FileSystemMod?.EncodingType?.Base64 || 'base64';
+    await FileSystemMod.writeAsStringAsync(fileUri, BEEP_BASE64, { encoding });
+    cachedBeepFileUri = fileUri;
+    return fileUri;
+  }
+  return BEEP_DATA_URI;
+};
 
 const playBeepSound = async () => {
+  let uri = BEEP_DATA_URI;
+  try {
+    uri = await getBeepUri();
+  } catch (e) {}
+
   try {
     if (ExpoAvMod?.Audio?.Sound) {
-      await ExpoAvMod.Audio.setAudioModeAsync({ playsInSilentModeIOS: true });
+      await ExpoAvMod.Audio.setAudioModeAsync({
+        playsInSilentModeIOS: true,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
+      });
       const { sound } = await ExpoAvMod.Audio.Sound.createAsync(
-        { uri: BEEP_URI },
+        { uri },
         { shouldPlay: true, volume: 1.0 }
       );
       setTimeout(() => {
@@ -85,8 +112,11 @@ const playBeepSound = async () => {
   } catch (e) {}
 
   try {
+    if (typeof AudioMod?.setAudioModeAsync === 'function') {
+      await AudioMod.setAudioModeAsync({ playsInSilentMode: true });
+    }
     if (typeof AudioMod?.createAudioPlayer === 'function') {
-      const player = AudioMod.createAudioPlayer({ uri: BEEP_URI });
+      const player = AudioMod.createAudioPlayer({ uri });
       player.play?.();
       setTimeout(() => {
         try { player.remove?.(); } catch (e) {}
@@ -127,34 +157,56 @@ export default function RestBar({
   onDismiss,
   onTick,
 }) {
+  const [localSecondsLeft, setLocalSecondsLeft] = useState(Number(secondsLeft) || 0);
+  const [localTotalSeconds, setLocalTotalSeconds] = useState(Number(totalSeconds) || 60);
   const [customSec, setCustomSec] = useState(String(totalSeconds || 60));
+  const isEditingRef = useRef(false);
   const alertedZeroRef = useRef(false);
 
   useEffect(() => {
-    setCustomSec(String(totalSeconds || 60));
-    if (secondsLeft > 0) {
+    const nextLeft = Math.max(0, Number(secondsLeft) || 0);
+    setLocalSecondsLeft(nextLeft);
+    if (nextLeft > 0) {
       alertedZeroRef.current = false;
     }
-  }, [totalSeconds, secondsLeft]);
+  }, [secondsLeft]);
 
   useEffect(() => {
-    if (secondsLeft > 0) {
-      const id = setInterval(() => onTick?.(), 1000);
+    const nextTotal = Math.max(1, Number(totalSeconds) || 60);
+    setLocalTotalSeconds(nextTotal);
+    if (!isEditingRef.current) {
+      setCustomSec(String(nextTotal));
+    }
+  }, [totalSeconds]);
+
+  useEffect(() => {
+    if (localSecondsLeft > 0) {
+      const id = setInterval(() => {
+        setLocalSecondsLeft((prev) => Math.max(0, prev - 1));
+        onTick?.();
+      }, 1000);
       return () => clearInterval(id);
     }
     if (!alertedZeroRef.current) {
       alertedZeroRef.current = true;
       triggerRestCompleteAlert();
     }
-  }, [secondsLeft, onTick]);
+  }, [localSecondsLeft, onTick]);
 
-  const ratio = totalSeconds > 0 ? Math.max(0, Math.min(1, secondsLeft / totalSeconds)) : 0;
+  const ratio = localTotalSeconds > 0
+    ? Math.max(0, Math.min(1, localSecondsLeft / localTotalSeconds))
+    : 0;
 
   const applyCustomSeconds = () => {
     const parsed = parseInt(String(customSec || '').replace(/\D/g, ''), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
+    const clamped = Math.min(3600, parsed);
+    isEditingRef.current = false;
     alertedZeroRef.current = false;
-    onSetSeconds?.(Math.min(3600, parsed));
+    setLocalTotalSeconds(clamped);
+    setLocalSecondsLeft(clamped);
+    setCustomSec(String(clamped));
+    onSetSeconds?.(clamped);
   };
 
   return (
@@ -167,7 +219,7 @@ export default function RestBar({
       <View style={styles.backdrop}>
         <View style={styles.card}>
           <Text style={styles.label}>DESCANSO</Text>
-          <Text style={styles.timer}>{formatSec(secondsLeft)}</Text>
+          <Text style={styles.timer}>{formatSec(localSecondsLeft)}</Text>
 
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${ratio * 100}%` }]} />
@@ -178,7 +230,16 @@ export default function RestBar({
             <TextInput
               style={styles.input}
               value={customSec}
-              onChangeText={(v) => setCustomSec(String(v || '').replace(/\D/g, ''))}
+              onFocus={() => {
+                isEditingRef.current = true;
+              }}
+              onBlur={() => {
+                isEditingRef.current = false;
+              }}
+              onChangeText={(v) => {
+                isEditingRef.current = true;
+                setCustomSec(String(v || '').replace(/\D/g, ''));
+              }}
               keyboardType="number-pad"
               placeholder="Ex: 75"
               placeholderTextColor={COLORS.textMuted}
@@ -191,7 +252,7 @@ export default function RestBar({
 
           <TouchableOpacity style={styles.closeBtn} onPress={onDismiss}>
             <Text style={styles.closeText}>
-              {secondsLeft <= 0 ? 'Continuar treino' : 'Pular descanso'}
+              {localSecondsLeft <= 0 ? 'Continuar treino' : 'Pular descanso'}
             </Text>
           </TouchableOpacity>
         </View>
