@@ -1,0 +1,489 @@
+{
+  "workouts": [
+    {
+      "id": "w-c-biceps-costas",
+      "code": "Tr. C",
+      "name": "C - BICEPS/COSTAS",
+      "shortName": "C - BICEPS/COSTAS",
+      "subtitle": "Superiores",
+      "estimatedMin": 45,
+      "type": "strength",
+      "distanceKm": 6.5,
+      "walkMin": 20,
+      "runMin": 20,
+      "durationMin": 45,
+      "notes": "",
+      "exercises": [
+        {
+          "id": "ex-c-1",
+          "name": "Puxada Alta",
+          "equipment": "Máquina",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 34,
+          "defaultReps": 10,
+          "reps": "10",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "34kg • 3×10",
+          "sets": [
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-c-2",
+          "name": "Remada Curvada",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 34,
+          "defaultReps": 10,
+          "reps": "10",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "34kg • 3×10",
+          "sets": [
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "10", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-c-3",
+          "name": "Serrote",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 34,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "34kg • 3×8",
+          "sets": [
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-c-4",
+          "name": "Rosca Direta",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 28,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "28kg • 3×8",
+          "sets": [
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-c-5",
+          "name": "Rosca Alternada",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 28,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "28kg • 3×8",
+          "sets": [
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "28", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-c-6",
+          "name": "Rosca Martelo",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 26,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "26kg • 3×8",
+          "sets": [
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w-d-ombros-bracos-abdomen",
+      "code": "Tr. D",
+      "name": "D - OMBROS/BRAÇOS/ABDOMEN",
+      "shortName": "D - OMBROS/BRAÇOS/ABDOMEN",
+      "subtitle": "Superiores",
+      "estimatedMin": 45,
+      "type": "strength",
+      "distanceKm": 6.5,
+      "walkMin": 20,
+      "runMin": 20,
+      "durationMin": 45,
+      "notes": "",
+      "exercises": [
+        {
+          "id": "ex-d-1",
+          "name": "Desenvolvimento Militar",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 24,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "24kg • 3×8",
+          "sets": [
+            { "weight": "24", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "24", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "24", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-d-2",
+          "name": "Elevação Lateral",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 26,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "26kg • 3×8",
+          "sets": [
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "26", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-d-3",
+          "name": "Elevação Frontal",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 22,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "22kg • 3×8",
+          "sets": [
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-d-4",
+          "name": "Rosca Alternada",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 30,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "30kg • 3×8",
+          "sets": [
+            { "weight": "30", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "30", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "30", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-d-5",
+          "name": "Prancha",
+          "equipment": "Peso corporal",
+          "setsCount": 4,
+          "targetSets": 4,
+          "defaultWeight": 0,
+          "defaultReps": 30,
+          "reps": "30s",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": true,
+          "durationSeconds": 30,
+          "effort": "Ideal",
+          "lastSummary": "30s • 4×30s",
+          "sets": [
+            { "weight": "0", "reps": "30", "restSec": 60, "done": false },
+            { "weight": "0", "reps": "30", "restSec": 60, "done": false },
+            { "weight": "0", "reps": "30", "restSec": 60, "done": false },
+            { "weight": "0", "reps": "30", "restSec": 60, "done": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w-a-pernas",
+      "code": "Tr. A",
+      "name": "A - PERNAS",
+      "shortName": "A - PERNAS",
+      "subtitle": "Inferiores",
+      "estimatedMin": 45,
+      "type": "strength",
+      "distanceKm": 6.5,
+      "walkMin": 20,
+      "runMin": 20,
+      "durationMin": 45,
+      "notes": "",
+      "exercises": [
+        {
+          "id": "ex-a-1",
+          "name": "Agachamento",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 40,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 120,
+          "restSec": 120,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "40kg • 3×8",
+          "sets": [
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false }
+          ]
+        },
+        {
+          "id": "ex-a-2",
+          "name": "Levantamento Terra",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 40,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 120,
+          "restSec": 120,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "40kg • 3×8",
+          "sets": [
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 120, "done": false }
+          ]
+        },
+        {
+          "id": "ex-a-3",
+          "name": "Panturrilha",
+          "equipment": "Máquina",
+          "setsCount": 4,
+          "targetSets": 4,
+          "defaultWeight": 48,
+          "defaultReps": 20,
+          "reps": "20",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "48kg • 4×20",
+          "sets": [
+            { "weight": "48", "reps": "20", "restSec": 60, "done": false },
+            { "weight": "48", "reps": "20", "restSec": 60, "done": false },
+            { "weight": "48", "reps": "20", "restSec": 60, "done": false },
+            { "weight": "48", "reps": "20", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-a-4",
+          "name": "Extensora",
+          "equipment": "Máquina",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 64,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "64kg • 3×8",
+          "sets": [
+            { "weight": "64", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "64", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "64", "reps": "8", "restSec": 60, "done": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w-b-peito-triceps",
+      "code": "Tr. B",
+      "name": "B - PEITO/TRICEPS",
+      "shortName": "B - PEITO/TRICEPS",
+      "subtitle": "Superiores",
+      "estimatedMin": 45,
+      "type": "strength",
+      "distanceKm": 6.5,
+      "walkMin": 20,
+      "runMin": 20,
+      "durationMin": 45,
+      "notes": "",
+      "exercises": [
+        {
+          "id": "ex-b-1",
+          "name": "Supino Reto",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 40,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "40kg • 3×8",
+          "sets": [
+            { "weight": "40", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "40", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-b-2",
+          "name": "Supino Halteres",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 34,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "34kg • 3×8",
+          "sets": [
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "34", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-b-3",
+          "name": "Triceps Testa",
+          "equipment": "Barra",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 20,
+          "defaultReps": 10,
+          "reps": "10",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "20kg • 3×10",
+          "sets": [
+            { "weight": "20", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "20", "reps": "10", "restSec": 60, "done": false },
+            { "weight": "20", "reps": "10", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-b-4",
+          "name": "Triceps Coice",
+          "equipment": "Halteres",
+          "setsCount": 3,
+          "targetSets": 3,
+          "defaultWeight": 22,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "22kg • 3×8",
+          "sets": [
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "22", "reps": "8", "restSec": 60, "done": false }
+          ]
+        },
+        {
+          "id": "ex-b-5",
+          "name": "Flexões",
+          "equipment": "Peso corporal",
+          "setsCount": 2,
+          "targetSets": 2,
+          "defaultWeight": 0,
+          "defaultReps": 8,
+          "reps": "8",
+          "restSeconds": 60,
+          "restSec": 60,
+          "isIsometric": false,
+          "durationSeconds": 0,
+          "effort": "Ideal",
+          "lastSummary": "0kg • 2×8",
+          "sets": [
+            { "weight": "0", "reps": "8", "restSec": 60, "done": false },
+            { "weight": "0", "reps": "8", "restSec": 60, "done": false }
+          ]
+        }
+      ]
+    }
+  ]
+}
