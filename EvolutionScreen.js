@@ -27,6 +27,38 @@ const formatHMS = (s) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
+const extractRouteCoords = (session) => {
+  const candidates = [
+    session?.routeCoords,
+    session?.route,
+    session?.coords,
+    session?.points,
+    session?.path,
+  ];
+
+  for (const raw of candidates) {
+    let parsed = raw;
+    if (typeof raw === 'string') {
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        parsed = null;
+      }
+    }
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed
+        .map((p) => {
+          const lat = Number(p?.latitude ?? p?.lat);
+          const lng = Number(p?.longitude ?? p?.lng ?? p?.lon);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+          return { ...p, latitude: lat, longitude: lng };
+        })
+        .filter(Boolean);
+    }
+  }
+  return [];
+};
+
 const buildHistoryMapHtml = (coords = [], satellite = true) => {
   const list = Array.isArray(coords) ? coords : [];
   const tileUrl = satellite
@@ -220,6 +252,11 @@ export default function EvolutionScreen({
     };
   }, [selectedSession]);
 
+  const selectedCoords = useMemo(
+    () => extractRouteCoords(selectedSession),
+    [selectedSession]
+  );
+
   const closeModal = () => {
     setShowSplits(false);
     setSelectedSession(null);
@@ -256,7 +293,6 @@ export default function EvolutionScreen({
         </View>
       </View>
 
-      {/* GRÁFICOS DE EVOLUÇÃO */}
       <BarChartCard
         title="Volume de musculação"
         subtitle="Últimas 7 sessões (kg)"
@@ -290,7 +326,7 @@ export default function EvolutionScreen({
       ) : (
         items.map((session, idx) => {
           const isCardio = session?.type === 'cardio';
-          const routeCount = Array.isArray(session?.routeCoords) ? session.routeCoords.length : 0;
+          const routeCount = extractRouteCoords(session).length;
           return (
             <TouchableOpacity
               key={session?.id || `hist-${idx}`}
@@ -349,7 +385,7 @@ export default function EvolutionScreen({
           <View style={styles.fullMapContainer}>
             <WebView
               originWhitelist={['*']}
-              source={{ html: buildHistoryMapHtml(selectedSession?.routeCoords, satellite) }}
+              source={{ html: buildHistoryMapHtml(selectedCoords, satellite) }}
               style={StyleSheet.absoluteFillObject}
               javaScriptEnabled
               domStorageEnabled
@@ -408,9 +444,7 @@ export default function EvolutionScreen({
                 </View>
                 <View style={styles.glassCard}>
                   <Text style={styles.metricLabel}>Pontos GPS</Text>
-                  <Text style={styles.metricValue}>
-                    {Array.isArray(selectedSession?.routeCoords) ? selectedSession.routeCoords.length : 0}
-                  </Text>
+                  <Text style={styles.metricValue}>{selectedCoords.length}</Text>
                 </View>
               </View>
 
