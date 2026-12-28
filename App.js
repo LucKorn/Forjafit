@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Component } from 'react';
+import React, { useState, useEffect, useCallback, Component } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView,
 } from 'react-native';
@@ -6,7 +6,13 @@ import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
 import { INITIAL_DATA } from './initialData';
 import { loadAppData, saveAppData } from './storage';
-import GoogleAccountBar from './GoogleAccountBar';
+import {
+  useGoogleDriveAuth,
+  saveGoogleSession,
+  clearGoogleSession,
+  fetchGoogleUserInfo,
+  getGoogleUser,
+} from './googleDriveAuth';
 import HomeScreen from './HomeScreen';
 import WorkoutScreen from './WorkoutScreen';
 import GpsCardioScreen from './GpsCardioScreen';
@@ -66,6 +72,9 @@ export default function App() {
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
 
+  const [googleUser, setGoogleUser] = useState(null);
+  const [authRequest, authResponse, promptGoogleAuth] = useGoogleDriveAuth();
+
   useEffect(() => {
     KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
     return () => {
@@ -73,15 +82,38 @@ export default function App() {
     };
   }, []);
 
-  const syncFromStorage = () => {
+  const syncFromStorage = useCallback(() => {
     loadAppData().then((loaded) => {
       if (loaded) setAppData(loaded);
     });
-  };
+  }, []);
 
   useEffect(() => {
     syncFromStorage();
-  }, []);
+    getGoogleUser()
+      .then((u) => {
+        if (u) setGoogleUser(u);
+      })
+      .catch(() => {});
+  }, [syncFromStorage]);
+
+  useEffect(() => {
+    if (authResponse?.type === 'success') {
+      const token = authResponse.authentication?.accessToken;
+      if (!token) return;
+      (async () => {
+        const info = await fetchGoogleUserInfo(token).catch(() => null);
+        await saveGoogleSession(token, info);
+        setGoogleUser(info || { email: 'Conta Google conectada' });
+        syncFromStorage();
+      })();
+    }
+  }, [authResponse, syncFromStorage]);
+
+  const handleGoogleLogout = async () => {
+    await clearGoogleSession();
+    setGoogleUser(null);
+  };
 
   const persist = (nextData) => {
     setAppData(nextData);
@@ -226,13 +258,27 @@ export default function App() {
           ) : (
             <>
               <View style={styles.accountWrap}>
-                <GoogleAccountBar
-                  onAccountChanged={(user) => {
-                    if (user) {
-                      syncFromStorage();
-                    }
-                  }}
-                />
+                <View style={styles.accountBar}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.accountLabel}>Google Drive (privado)</Text>
+                    <Text style={styles.accountEmail} numberOfLines={1}>
+                      {googleUser?.email || 'Não conectado (salvo só no celular)'}
+                    </Text>
+                  </View>
+                  {googleUser ? (
+                    <TouchableOpacity style={styles.logoutBtn} onPress={handleGoogleLogout}>
+                      <Text style={styles.logoutText}>Sair</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={[styles.loginBtn, !authRequest && styles.disabled]}
+                      disabled={!authRequest}
+                      onPress={() => promptGoogleAuth()}
+                    >
+                      <Text style={styles.loginText}>Entrar com Google</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
               {activeTab === 'treinos' && (
                 <HomeScreen
@@ -317,6 +363,37 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   body: { flex: 1 },
   accountWrap: { paddingHorizontal: 14, paddingTop: 10 },
+  accountBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  accountLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
+  accountEmail: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginTop: 1 },
+  loginBtn: {
+    backgroundColor: COLORS.orange,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  loginText: { color: '#fff', fontSize: 12, fontWeight: '900' },
+  logoutBtn: {
+    backgroundColor: 'rgba(239,68,68,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.45)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  logoutText: { color: '#fca5a5', fontSize: 12, fontWeight: '800' },
+  disabled: { opacity: 0.5 },
   tabBar: { flexDirection: 'row', backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8 },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
   tabText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600' },
