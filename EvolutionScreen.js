@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Icons from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
 
 const TrashIcon = Icons.Trash2 || View;
 const MapIcon = Icons.MapPin || Icons.Navigation || View;
@@ -52,7 +52,7 @@ const extractRouteCoords = (session) => {
         if (rawLat == null || rawLng == null || rawLat === '' || rawLng === '') return null;
         const lat = Number(rawLat), lng = Number(rawLng);
         return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180
-          ? { latitude: lat, longitude: lng } : null;
+          ? { latitude: lat, longitude: lng, segment: Number(Array.isArray(p)?p[3]:p?.segment)||0 } : null;
       }).filter(Boolean);
       if (coords.length) return coords;
     }
@@ -71,10 +71,12 @@ const buildHistoryMapHtml = (coords = [], satellite = true) => {
   }
   const last = list[list.length - 1];
   const attribution = satellite ? 'Tiles &copy; Esri' : '&copy; OpenStreetMap contributors';
-  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-zoom{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:false}).setView([${last.latitude},${last.longitude}],16);L.tileLayer('${tileUrl}',{maxZoom:19,attribution:'${attribution}'}).addTo(map);const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){const poly=L.polyline(ll,{color:'#f97316',weight:5}).addTo(map);map.fitBounds(poly.getBounds(),{padding:[48,48]});}else{L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#f97316',fillOpacity:1}).addTo(map);}</script></body></html>`;
+  return `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><style>html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#0b0f17}.leaflet-control-zoom{display:none}</style></head><body><div id="map"></div><script>const coords=${JSON.stringify(list)};const map=L.map('map',{zoomControl:false}).setView([${last.latitude},${last.longitude}],16);L.tileLayer('${tileUrl}',{maxZoom:19,attribution:'${attribution}'}).addTo(map);const ll=coords.map(p=>[p.latitude,p.longitude]);L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#22c55e',fillOpacity:1}).addTo(map);if(ll.length>1){let groups=[];coords.forEach((p,i)=>{if(i===0||p.segment!==coords[i-1].segment)groups.push([]);groups[groups.length-1].push([p.latitude,p.longitude]);});groups.forEach(g=>{if(g.length>1)L.polyline(g,{color:'#f97316',weight:5}).addTo(map)});map.fitBounds(L.latLngBounds(ll),{padding:[48,48]});}else{L.circleMarker(ll[0],{radius:7,color:'#fff',fillColor:'#f97316',fillOpacity:1}).addTo(map);}</script></body></html>`;
 };
 
-function BarChartCard({ title, subtitle, bars, accentColor = COLORS.orange, unit = '' }) {
+function BarChartCard({ title, subtitle, bars, accentColor, unit = '' }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
+  accentColor=accentColor||COLORS.orange;
   const safeBars = Array.isArray(bars) ? bars : [];
   const maxVal = Math.max(1, ...safeBars.map((b) => Number(b.value) || 0));
 
@@ -109,7 +111,7 @@ function BarChartCard({ title, subtitle, bars, accentColor = COLORS.orange, unit
                       styles.barFill,
                       {
                         height: `${pct}%`,
-                        backgroundColor: val > 0 ? accentColor : 'rgba(255,255,255,0.08)',
+                        backgroundColor: val > 0 ? accentColor : COLORS.border,
                       },
                     ]}
                   />
@@ -131,6 +133,7 @@ export default function EvolutionScreen({
   onDeleteSession,
   onClearMonthHistory,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
@@ -383,16 +386,22 @@ export default function EvolutionScreen({
               </>}
               <View style={styles.grid}>
                 {metric('Duração', duration(selectedSession), true)}
+                {selectedSession.startedAt&&metric('Início',new Date(selectedSession.startedAt).toLocaleString('pt-BR'))}
+                {selectedSession.endedAt&&metric('Término',new Date(selectedSession.endedAt).toLocaleString('pt-BR'))}
+                {selectedSession.caloriesReported!=null&&metric('Calorias informadas',fmt(selectedSession.caloriesReported)+' kcal')}
+                {selectedSession.heartRate!=null&&metric('FC média',fmt(selectedSession.heartRate)+' bpm')}
                 {isCardio ? <>
                   {metric('Distância', fmt(selectedSession.distanceKm, 2) + ' km', true)}
                   {metric('Pace médio', selectedSession.avgPace || '—')}
                   {metric('Velocidade média', fmt(selectedSession.avgSpeedKmh, 1) + ' km/h')}
                   {metric('Ganho de elevação', fmt(selectedSession.elevationGain) + ' m')}
                   {metric('Perda de elevação', fmt(selectedSession.elevationLoss) + ' m')}
-                  {metric('Calorias ativas (est.)', fmt(selectedSession.caloriesActive) + ' kcal', true)}
-                  {metric('Calorias totais (est.)', fmt(selectedSession.caloriesTotal) + ' kcal')}
+                  {selectedSession.caloriesActive!=null&&metric('Calorias ativas (est.)', fmt(selectedSession.caloriesActive) + ' kcal', true)}
+                  {selectedSession.caloriesTotal!=null&&metric('Calorias totais (est.)', fmt(selectedSession.caloriesTotal) + ' kcal')}
                 </> : <>
                   {metric('Volume', fmt(selectedSession.volumeKg) + ' kg')}
+                  {selectedSession.caloriesActive!=null&&metric('Calorias ativas (est.)',fmt(selectedSession.caloriesActive)+' kcal',true)}
+                  {selectedSession.caloriesTotal!=null&&metric('Calorias totais (est.)',fmt(selectedSession.caloriesTotal)+' kcal')}
                   {metric('Séries concluídas', fmt(selectedSession.completedSets))}
                   {selectedSession.exercises && metric('Exercícios', String(selectedSession.exercises.length))}
                 </>}
@@ -431,7 +440,7 @@ export default function EvolutionScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   container:{flex:1,backgroundColor:COLORS.bg},content:{padding:14,paddingBottom:28,gap:12},
   title:{fontSize:28,fontWeight:'900',color:COLORS.text},heading:{fontSize:16,fontWeight:'800',color:COLORS.text},
   muted:{fontSize:12,color:COLORS.textSecondary},buttonText:{fontSize:13,fontWeight:'800',color:COLORS.text},
