@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { Plus, Trash2, Ruler } from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
 import { triggerLightTap } from './feedback';
 
 const MONTH_NAMES = [
@@ -24,33 +24,38 @@ export default function BodyScreen({
   onDeleteRecord,
   onClearHistory,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const safeHistory = Array.isArray(history) ? history : [];
 
-  const [heightCm, setHeightCm] = useState(String(profile?.heightCm ?? '177'));
-  const [weightKg, setWeightKg] = useState(String(profile?.weightKg ?? '79'));
-  const [armCm, setArmCm] = useState(String(profile?.armCm ?? '37'));
-  const [chestCm, setChestCm] = useState(String(profile?.chestCm ?? '103'));
-  const [waistCm, setWaistCm] = useState(String(profile?.waistCm ?? '82.5'));
-  const [abdomenCm, setAbdomenCm] = useState(String(profile?.abdomenCm ?? '85.5'));
-  const [thighCm, setThighCm] = useState(String(profile?.thighCm ?? '58'));
-  const [calfCm, setCalfCm] = useState(String(profile?.calfCm ?? '38.5'));
+  const [heightCm, setHeightCm] = useState(String(profile?.heightCm ?? ''));
+  const [weightKg, setWeightKg] = useState(String(profile?.weightKg ?? ''));
+  const [armCm, setArmCm] = useState(String(profile?.armCm ?? ''));
+  const [chestCm, setChestCm] = useState(String(profile?.chestCm ?? ''));
+  const [waistCm, setWaistCm] = useState(String(profile?.waistCm ?? ''));
+  const [abdomenCm, setAbdomenCm] = useState(String(profile?.abdomenCm ?? ''));
+  const [thighCm, setThighCm] = useState(String(profile?.thighCm ?? ''));
+  const [calfCm, setCalfCm] = useState(String(profile?.calfCm ?? ''));
 
   useEffect(() => {
     if (profile) {
-      setHeightCm(String(profile.heightCm ?? '177'));
-      setWeightKg(String(profile.weightKg ?? '79'));
-      setArmCm(String(profile.armCm ?? '37'));
-      setChestCm(String(profile.chestCm ?? '103'));
-      setWaistCm(String(profile.waistCm ?? '82.5'));
-      setAbdomenCm(String(profile.abdomenCm ?? '85.5'));
-      setThighCm(String(profile.thighCm ?? '58'));
-      setCalfCm(String(profile.calfCm ?? '38.5'));
+      setHeightCm(String(profile.heightCm ?? ''));
+      setWeightKg(String(profile.weightKg ?? ''));
+      setArmCm(String(profile.armCm ?? ''));
+      setChestCm(String(profile.chestCm ?? ''));
+      setWaistCm(String(profile.waistCm ?? ''));
+      setAbdomenCm(String(profile.abdomenCm ?? ''));
+      setThighCm(String(profile.thighCm ?? ''));
+      setCalfCm(String(profile.calfCm ?? ''));
     }
   }, [profile]);
 
+  const extras=[['bodyFatPct','Gordura corporal (%)'],['muscleMassKg','Massa muscular (kg)'],['hipCm','Quadril (cm)'],['rightArmCm','Braço direito (cm)'],['leftArmCm','Braço esquerdo (cm)'],['rightThighCm','Coxa direita (cm)'],['leftThighCm','Coxa esquerda (cm)'],['rightCalfCm','Panturrilha direita (cm)'],['leftCalfCm','Panturrilha esquerda (cm)']];
+  const [extraValues,setExtraValues]=useState(()=>Object.fromEntries(extras.map(([k])=>[k,String(profile?.[k]??'')])));
+  useEffect(()=>{setExtraValues(Object.fromEntries(extras.map(([k])=>[k,String(profile?.[k]??'')])));},[profile]);
+
   const parseNum = (val) => parseFloat(String(val || '').replace(',', '.')) || 0;
 
-  const hNum = parseNum(heightCm) || 177;
+  const hNum = parseNum(heightCm);
   const wNum = parseNum(weightKg);
   const bmi = wNum > 0 && hNum > 0 ? (wNum / Math.pow(hNum / 100, 2)).toFixed(1) : '--';
   const bmiLabel =
@@ -74,15 +79,16 @@ export default function BodyScreen({
       id: `body-${Date.now()}`,
       timestamp: now.getTime(),
       monthLabel,
-      heightCm: hNum,
+      heightCm: hNum>0?hNum:undefined,
       weightKg: wNum,
       bmi,
-      armCm: parseNum(armCm),
-      chestCm: parseNum(chestCm),
-      waistCm: parseNum(waistCm),
-      abdomenCm: parseNum(abdomenCm),
-      thighCm: parseNum(thighCm),
-      calfCm: parseNum(calfCm),
+      armCm: armCm.trim()!==''?parseNum(armCm):undefined,
+      chestCm: chestCm.trim()!==''?parseNum(chestCm):undefined,
+      waistCm: waistCm.trim()!==''?parseNum(waistCm):undefined,
+      abdomenCm: abdomenCm.trim()!==''?parseNum(abdomenCm):undefined,
+      thighCm: thighCm.trim()!==''?parseNum(thighCm):undefined,
+      calfCm: calfCm.trim()!==''?parseNum(calfCm):undefined,
+      ...Object.fromEntries(Object.entries(extraValues).filter(([,v])=>v.trim()!==''&&Number.isFinite(Number(v.replace(',','.')))&&Number(v.replace(',','.'))>=0).map(([k,v])=>[k,Number(v.replace(',','.'))])),
     };
     if (onSaveMonthlyRecord) onSaveMonthlyRecord(record);
     Alert.alert('Salvo', `Medidas de ${monthLabel} registradas no histórico.`);
@@ -175,6 +181,8 @@ export default function BodyScreen({
           {renderMeasureTile('Panturrilha', calfCm, setCalfCm)}
         </View>
 
+        <Text style={[styles.circTitle,{marginTop:14}]}>Medidas adicionais (opcionais)</Text>
+        <View style={styles.grid2}>{extras.map(([k,label])=><View key={k} style={styles.measureTile}><Text style={styles.measureLabel}>{label}</Text><TextInput style={styles.measureInput} keyboardType="numeric" value={extraValues[k]||''} onChangeText={v=>setExtraValues(old=>({...old,[k]:v}))}/></View>)}</View>
         <TouchableOpacity style={styles.saveMonthBtn} onPress={handleSaveMonth}>
           <Plus size={17} color="#fff" />
           <Text style={styles.saveMonthText}>Salvar Medidas do Mês</Text>
@@ -203,6 +211,7 @@ export default function BodyScreen({
               <Text style={styles.histDetail}>
                 Peso: {item.weightKg} kg • IMC: {item.bmi || '--'}
               </Text>
+              {extras.filter(([k])=>item[k]!=null).length>0&&<Text style={styles.histDetail}>{extras.filter(([k])=>item[k]!=null).map(([k,label])=>label+': '+item[k]).join(' • ')}</Text>}
               <Text style={styles.histDetail}>
                 Braço {item.armCm} • Peitoral {item.chestCm} • Cintura {item.waistCm} • Abd {item.abdomenCm}
               </Text>
@@ -217,7 +226,7 @@ export default function BodyScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: 14, paddingBottom: 32 },
   eyebrow: { color: COLORS.textSecondary, fontSize: 13 },
