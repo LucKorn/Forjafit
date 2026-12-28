@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20.20.2'
+          node-version: '20.18.0'
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -27,16 +27,11 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund --legacy-peer-deps
 
-      - name: Build expo-modules-core if needed
-        run: |
-          if [ -f node_modules/expo-modules-core/package.json ] && grep -q '"build"' node_modules/expo-modules-core/package.json; then
-            npm --prefix node_modules/expo-modules-core run build || true
-          fi
-
       - name: Generate native Android project
         env:
           NODE_ENV: production
           EXPO_NO_DOTENV: '1'
+          NODE_OPTIONS: '--no-experimental-require-module'
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Build Release APK
