@@ -2,32 +2,15 @@
   "expo": {
     "name": "ForjaFit",
     "slug": "forjafit",
+    "scheme": "forjafit",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0b0f17"
-    },
     "android": {
-      "package": "com.forjafit.app",
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#0b0f17"
-      },
-      "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_LOCATION"
-      ]
+      "package": "com.forjafit.app"
     },
-    "extra": {
-      "eas": {
-        "projectId": "e0c3aaa9-8b69-42ea-9f3b-6d0b337d98a4"
-      }
-    }
+    "plugins": [
+      "expo-web-browser"
+    ]
   }
 }
