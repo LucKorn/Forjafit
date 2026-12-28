@@ -3,10 +3,13 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { INITIAL_DATA } from './initialData';
+import { isLegacyBackup, convertLegacyBackup } from './migrateLegacy';
 
 const LOCAL_KEY = '@forjafit_data_v1';
 const AUTO_KEY = '@forjafit_auto_backup_v1';
 const BEFORE_RESTORE_KEY = '@forjafit_before_restore_v1';
+const FILE_POINTER='@forjafit_data_file_v2';
+const RESTORE_POINTER='@forjafit_restore_file_v2';
 const VERSION = 'forjafit-full-v1';
 const encoding = FileSystem.EncodingType.UTF8;
 const SAF = FileSystem.StorageAccessFramework;
@@ -99,30 +102,46 @@ export function mergeAppData(local, imported) {
 export function replaceFromBackup(imported) {
   return validateBackup(clean(validateBackup(imported, true)), true);
 }
+async function readLocalSnapshot(pointer,legacyKey){
+  const rawPointer=await AsyncStorage.getItem(pointer);
+  if(rawPointer!==null){
+    const p=JSON.parse(rawPointer);
+    if(![0,1].includes(p.slot))throw new Error('Índice local inválido.');
+    return FileSystem.readAsStringAsync(snapshotPath(pointer,p.slot),{encoding});
+  }
+  return AsyncStorage.getItem(legacyKey);
+}
+function snapshotPath(key,slot){
+  if(!FileSystem.documentDirectory)throw new Error('Armazenamento de documentos indisponível.');
+  return FileSystem.documentDirectory+(key===FILE_POINTER?'forjafit-data-':'forjafit-before-restore-')+slot+'.json';
+}
+async function writeLocalSnapshot(pointer,serialized){
+  const raw=await AsyncStorage.getItem(pointer),p=raw?JSON.parse(raw):null;
+  if(p&&![0,1].includes(p.slot))throw new Error('Índice local inválido.');
+  const slot=p?.slot===0?1:0;
+  await writeVerified(snapshotPath(pointer,slot),serialized);
+  await AsyncStorage.setItem(pointer,JSON.stringify({slot}));
+}
 export async function loadAppData() {
-  const raw = await AsyncStorage.getItem(LOCAL_KEY);
-  if (raw === null) return null;
-  const rawData = JSON.parse(raw);
-  if (!isObject(rawData)) throw new Error('Banco local inválido.');
-  const data = validateBackup(clean(rawData));
-  return validateBackup({ ...INITIAL_DATA, ...data }, true);
+  const raw=await readLocalSnapshot(FILE_POINTER,LOCAL_KEY);
+  if(raw===null)return null;
+  const rawData=JSON.parse(raw);
+  if(!isObject(rawData))throw new Error('Banco local inválido.');
+  const data=validateBackup(clean(rawData));
+  return validateBackup({...INITIAL_DATA,...data},true);
 }
 export function saveAppData(data) {
-  const payload = {...validateBackup(data, true), _updatedAt: Date.now()};
-  const serialized = JSON.stringify(payload);
-  const write = localQueue.catch(() => {}).then(async () => {
-    await AsyncStorage.setItem(LOCAL_KEY, serialized);
-    return JSON.parse(serialized);
-  });
-  localQueue = write;
-  return write;
+  const payload={...validateBackup(data,true),_updatedAt:Date.now()};
+  const serialized=JSON.stringify(payload);
+  const write=localQueue.catch(()=>{}).then(async()=>{await writeLocalSnapshot(FILE_POINTER,serialized);return JSON.parse(serialized);});
+  localQueue=write;return write;
 }
 export async function preserveBeforeRestore(data) {
-  await AsyncStorage.setItem(BEFORE_RESTORE_KEY, JSON.stringify(createBackupPayload(data)));
+  await writeLocalSnapshot(RESTORE_POINTER,JSON.stringify(createBackupPayload(data)));
 }
 export async function exportPreviousBackup() {
-  const raw = await AsyncStorage.getItem(BEFORE_RESTORE_KEY);
-  if (!raw) throw new Error('Ainda não existe uma cópia anterior a uma restauração.');
+  const raw=await readLocalSnapshot(RESTORE_POINTER,BEFORE_RESTORE_KEY);
+  if(!raw)throw new Error('Ainda não existe uma cópia anterior a uma restauração.');
   return exportFullBackup(validateBackup(JSON.parse(raw),true));
 }
 async function writeVerified(uri, contents) {
@@ -148,7 +167,8 @@ export async function pickBackup() {
   const result = await DocumentPicker.getDocumentAsync({type:['application/json','*/*'],copyToCacheDirectory:true});
   if (result.canceled || !result.assets?.[0]?.uri) return null;
   const content = await FileSystem.readAsStringAsync(result.assets[0].uri,{encoding});
-  return validateBackup(JSON.parse(content));
+  const parsed = JSON.parse(content);
+  return validateBackup(isLegacyBackup(parsed) ? convertLegacyBackup(parsed) : parsed);
 }
 export async function getAutoBackupConfig() {
   const raw = await AsyncStorage.getItem(AUTO_KEY);
