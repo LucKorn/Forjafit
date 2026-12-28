@@ -1,12 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  getGoogleToken,
-  downloadFromUserDrive,
-  uploadToUserDrive,
-} from './googleDriveAuth';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 
 const LOCAL_KEY = '@forjafit_data_v1';
-const PENDING_KEY = '@forjafit_cloud_pending_v1';
 
 const normalizeCoords = (session) => {
   const candidates = [
@@ -85,7 +82,21 @@ const mergeHistoryPreservingRoutes = (localHistory = [], remoteHistory = []) => 
   );
 };
 
-const mergeAppData = (localData, remoteData) => {
+const mergeBodyHistory = (localBody = [], remoteBody = []) => {
+  const combined = [
+    ...(Array.isArray(remoteBody) ? remoteBody : []),
+    ...(Array.isArray(localBody) ? localBody : []),
+  ];
+  const seen = new Set();
+  return combined.filter((item, i) => {
+    const key = item?.id ?? `${item?.timestamp ?? item?.month ?? i}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+export const mergeAppData = (localData, remoteData) => {
   if (!localData) return remoteData;
   if (!remoteData) return localData;
 
@@ -103,72 +114,67 @@ const mergeAppData = (localData, remoteData) => {
           ? localData.workouts
           : remoteData?.workouts || [],
     history: mergeHistoryPreservingRoutes(localData?.history, remoteData?.history),
+    bodyHistory: mergeBodyHistory(localData?.bodyHistory, remoteData?.bodyHistory),
     _updatedAt: Math.max(localTs, remoteTs),
   };
 };
 
-export async function flushPendingCloudSync() {
-  try {
-    const token = await getGoogleToken();
-    if (!token) return false;
-    const rawPending = await AsyncStorage.getItem(PENDING_KEY);
-    if (!rawPending) return false;
-    const pending = JSON.parse(rawPending);
-    if (!pending?.data) return false;
-
-    const ok = await uploadToUserDrive(token, pending.data);
-    if (ok) {
-      await AsyncStorage.removeItem(PENDING_KEY);
-      return true;
-    }
-  } catch (e) {}
-  return false;
-}
-
 export async function loadAppData() {
-  let local = null;
   try {
     const raw = await AsyncStorage.getItem(LOCAL_KEY);
-    if (raw) local = JSON.parse(raw);
-  } catch (e) {}
-
-  try {
-    const token = await getGoogleToken();
-    if (!token) return local;
-
-    await flushPendingCloudSync();
-    const remote = await downloadFromUserDrive(token);
-    if (remote && typeof remote === 'object') {
-      const merged = mergeAppData(local, remote);
-      await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(merged));
-      return merged;
-    }
-  } catch (e) {}
-
-  return local;
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 export async function saveAppData(data) {
-  const updatedAt = Date.now();
-  const payload = { ...(data || {}), _updatedAt: updatedAt };
-
+  const payload = { ...(data || {}), _updatedAt: Date.now() };
   try {
     await AsyncStorage.setItem(LOCAL_KEY, JSON.stringify(payload));
   } catch (e) {}
+}
 
-  try {
-    const token = await getGoogleToken();
-    if (!token) return;
+export async function exportFullBackup(appData) {
+  const payload = {
+    ...(appData || {}),
+    _exportedAt: new Date().toISOString(),
+    _version: 'forjafit-full-v1',
+  };
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const fileUri = `${FileSystem.cacheDirectory}forjafit_backup_${dateStr}.json`;
 
-    const ok = await uploadToUserDrive(token, payload);
-    if (!ok) {
-      await AsyncStorage.setItem(PENDING_KEY, JSON.stringify({ updatedAt, data: payload }));
-    } else {
-      await AsyncStorage.removeItem(PENDING_KEY);
-    }
-  } catch (e) {
-    try {
-      await AsyncStorage.setItem(PENDING_KEY, JSON.stringify({ updatedAt, data: payload }));
-    } catch (err) {}
+  await FileSystem.writeAsStringAsync(fileUri, JSON.stringify(payload), {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (canShare) {
+    await Sharing.shareAsync(fileUri, {
+      mimeType: 'application/json',
+      dialogTitle: 'Salvar backup completo do ForjaFit',
+    });
   }
+  return fileUri;
+}
+
+export async function importFullBackup(currentAppData) {
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ['application/json', '*/*'],
+    copyToCacheDirectory: true,
+  });
+
+  if (result.canceled || !result.assets?.[0]?.uri) return null;
+
+  const content = await FileSystem.readAsStringAsync(result.assets[0].uri, {
+    encoding: FileSystem.EncodingType.UTF8,
+  });
+  const imported = JSON.parse(content);
+  if (!imported || typeof imported !== 'object') {
+    throw new Error('Arquivo de backup inválido.');
+  }
+
+  const merged = mergeAppData(currentAppData, imported);
+  await saveAppData(merged);
+  return merged;
 }
