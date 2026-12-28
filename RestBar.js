@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Vibration } from 'react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
 import * as FeedbackMod from './feedback';
 
 let AudioMod = null;
@@ -157,19 +157,15 @@ export default function RestBar({
   onDismiss,
   onTick,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const [localSecondsLeft, setLocalSecondsLeft] = useState(Number(secondsLeft) || 0);
   const [localTotalSeconds, setLocalTotalSeconds] = useState(Number(totalSeconds) || 60);
   const [customSec, setCustomSec] = useState(String(totalSeconds || 60));
   const isEditingRef = useRef(false);
   const alertedZeroRef = useRef(false);
-
-  useEffect(() => {
-    const nextLeft = Math.max(0, Number(secondsLeft) || 0);
-    setLocalSecondsLeft(nextLeft);
-    if (nextLeft > 0) {
-      alertedZeroRef.current = false;
-    }
-  }, [secondsLeft]);
+  const deadline=useRef(Date.now()+Math.max(0,Number(secondsLeft)||0)*1000);
+  const tickRef=useRef(onTick);tickRef.current=onTick;
+  const lastLeft=useRef(Math.max(0,Number(secondsLeft)||0));
 
   useEffect(() => {
     const nextTotal = Math.max(1, Number(totalSeconds) || 60);
@@ -179,19 +175,11 @@ export default function RestBar({
     }
   }, [totalSeconds]);
 
-  useEffect(() => {
-    if (localSecondsLeft > 0) {
-      const id = setInterval(() => {
-        setLocalSecondsLeft((prev) => Math.max(0, prev - 1));
-        onTick?.();
-      }, 1000);
-      return () => clearInterval(id);
-    }
-    if (!alertedZeroRef.current) {
-      alertedZeroRef.current = true;
-      triggerRestCompleteAlert();
-    }
-  }, [localSecondsLeft, onTick]);
+  useEffect(()=>{
+    const tick=()=>{const value=Math.max(0,Math.ceil((deadline.current-Date.now())/1000));if(value!==lastLeft.current){lastLeft.current=value;setLocalSecondsLeft(value);tickRef.current?.(value);}
+      if(value===0&&!alertedZeroRef.current){alertedZeroRef.current=true;triggerRestCompleteAlert();}};
+    const interval=setInterval(tick,200);tick();return()=>clearInterval(interval);
+  },[]);
 
   const ratio = localTotalSeconds > 0
     ? Math.max(0, Math.min(1, localSecondsLeft / localTotalSeconds))
@@ -203,6 +191,7 @@ export default function RestBar({
     const clamped = Math.min(3600, parsed);
     isEditingRef.current = false;
     alertedZeroRef.current = false;
+    deadline.current=Date.now()+clamped*1000;lastLeft.current=clamped;
     setLocalTotalSeconds(clamped);
     setLocalSecondsLeft(clamped);
     setCustomSec(String(clamped));
@@ -261,7 +250,7 @@ export default function RestBar({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.75)',
@@ -284,7 +273,7 @@ const styles = StyleSheet.create({
   progressTrack: {
     width: '100%',
     height: 6,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: COLORS.borderLight,
     borderRadius: 999,
     overflow: 'hidden',
     marginBottom: 18,
@@ -328,5 +317,5 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  closeText: { color: '#fca5a5', fontSize: 14, fontWeight: '800' },
+  closeText: { color: COLORS.red, fontSize: 14, fontWeight: '800' },
 });
