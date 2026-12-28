@@ -1,0 +1,24 @@
+import React,{useState,useRef} from 'react';
+import {View,Text,TouchableOpacity,Alert,StyleSheet,ActivityIndicator} from 'react-native';
+import {Cloud,RefreshCw,CloudDownload} from 'lucide-react-native';
+import {useThemeStyles} from './Theme';
+import {connectDrive,disconnectDrive,enableDriveBackup,disableDriveBackup,syncDriveBackup,listDriveBackups,downloadDriveBackup,getDriveConfig,driveAvailable} from './googleDriveAuth';
+export default function DriveBackupPanel({config,error,onConfig,onError,getData,onPick,disabled,awaitPending}){
+ const {styles,colors}=useThemeStyles(makeStyles),[busy,setBusy]=useState(false),[files,setFiles]=useState(null),guard=useRef(false);
+ const run=async fn=>{if(guard.current||disabled)return;guard.current=true;setBusy(true);try{await awaitPending();await fn();onError('');}catch(e){const msg=String(e?.message||e?.code||'Google Drive indisponível.');onError(msg.includes('DEVELOPER_ERROR')||e?.code==='10'?'Google ainda não reconhece a assinatura deste APK. Cadastre o SHA-1 no Google Cloud.':msg);onConfig(await getDriveConfig().catch(()=>null));}finally{guard.current=false;setBusy(false);}};
+ const button=(title,fn,primary=false)=><TouchableOpacity style={[styles.btn,primary&&styles.primary]} disabled={busy||disabled} onPress={fn}><Text style={[styles.label,primary&&{color:'#fff'}]}>{title}</Text></TouchableOpacity>;
+ return <View style={styles.card}>
+    <View style={styles.header}><Cloud size={21} color={colors.orange}/><Text style={styles.title}>Google Drive privado</Text></View>
+    <Text style={styles.note}>Backup automático na sua conta, em área exclusiva do ForjaFit. Nenhum envio até você autorizar e ativar. Use a conta Google do dono deste aparelho.</Text>
+    {busy&&<ActivityIndicator color={colors.orange}/>}
+    {!!error&&<Text style={styles.error}>{error}</Text>}
+    {!driveAvailable()?<Text style={styles.note}>Disponível após gerar o APK com a assinatura privada e cadastrar o SHA-1 no Google Cloud. O backup em arquivo continua funcionando.</Text>:config?<><Text style={styles.label}>{config.email}</Text><Text style={[styles.note,{color:config.enabled?colors.green:colors.textSecondary}]}>{config.enabled?'Backup automático ativo':'Backup automático desativado'}{config.lastBackup?' • Último: '+new Date(config.lastBackup).toLocaleString('pt-BR'):''}</Text>
+      {button('Procurar backups nesta conta',()=>run(async()=>setFiles(await listDriveBackups())))}
+      {files&&<View style={{gap:6}}>{files.length===0?<Text style={styles.note}>Nenhuma cópia encontrada.</Text>:files.slice(0,20).map(f=><TouchableOpacity disabled={busy||disabled} key={f.id} style={styles.btn} onPress={()=>run(async()=>{const data=await downloadDriveBackup(f.id);onPick(data);})}><View style={styles.header}><CloudDownload size={18} color={colors.orange}/><View style={{flex:1}}><Text style={styles.label}>{f.createdTime?new Date(f.createdTime).toLocaleString('pt-BR'):'Backup'}</Text><Text style={styles.note}>{Math.round(Number(f.size||0)/1024)} KB · Restaurar</Text></View></View></TouchableOpacity>)}</View>}
+      {!config.enabled?button('Ativar backup automático',()=>Alert.alert('Enviar dados ao Google Drive?', 'As fichas, histórico, medidas e percursos serão enviados para a área privada do ForjaFit desta conta. Backups de outros celulares não serão substituídos.',[{text:'Cancelar',style:'cancel'},{text:'Ativar',onPress:()=>run(async()=>{onConfig(await enableDriveBackup(getData()));setFiles(null);})}]),true):<>{button('Atualizar backup agora',()=>run(async()=>{onConfig(await syncDriveBackup(getData(),true));setFiles(null);}),true)}{button('Desativar backup automático',()=>run(async()=>onConfig(await disableDriveBackup())))}</>}
+      {button('Desconectar conta',()=>run(async()=>{await disconnectDrive();onConfig(null);setFiles(null);}))}
+    </>:button('Conectar conta Google',()=>Alert.alert('Vincular sua conta Google','Escolha sua conta pessoal. Este aparelho manterá uma única base local vinculada a essa conta. Nenhum dado será enviado até ativar o backup.',[{text:'Cancelar',style:'cancel'},{text:'Conectar',onPress:()=>run(async()=>{const c=await connectDrive();if(c)onConfig(c);})}]),true)}
+    <Text style={styles.note}>As duas cópias verificadas mais recentes deste aparelho são mantidas quando possível. As demais deste aparelho podem ser removidas após nova verificação. O backup local permanece independente.</Text>
+  </View>;
+}
+const makeStyles=c=>StyleSheet.create({card:{padding:14,borderRadius:13,backgroundColor:c.card,borderWidth:1,borderColor:c.border,gap:9},header:{flexDirection:'row',alignItems:'center',gap:8},title:{fontSize:17,fontWeight:'800',color:c.text},label:{fontSize:14,fontWeight:'700',color:c.text},note:{fontSize:12,lineHeight:17,color:c.textSecondary},error:{color:c.red,fontSize:13},btn:{padding:10,borderRadius:9,borderWidth:1,borderColor:c.borderLight,backgroundColor:c.cardElevated},primary:{backgroundColor:c.orange,borderColor:c.orange}});
