@@ -35,7 +35,23 @@ jobs:
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Fix Kotlin version for Compose Compiler
-        run: sed -i "s/1\.9\.24/1.9.25/g" android/build.gradle
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          targets = [
+              Path("android/gradle.properties"),
+              Path("android/build.gradle"),
+              Path("android/settings.gradle"),
+              Path("android/app/build.gradle"),
+          ]
+          for p in targets:
+              if p.exists():
+                  txt = p.read_text(encoding="utf-8")
+                  if "1.9.24" in txt:
+                      p.write_text(txt.replace("1.9.24", "1.9.25"), encoding="utf-8")
+                      print(f"Atualizado: {p}")
+          EOF
+          grep -rn "1\.9\.24\|1\.9\.25" android/gradle.properties android/build.gradle android/settings.gradle 2>/dev/null || true
 
       - name: Build Release APK
         working-directory: android
