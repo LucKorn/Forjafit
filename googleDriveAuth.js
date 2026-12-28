@@ -8,7 +8,7 @@ const TOKEN_KEY = '@forjafit_google_token_v1';
 const USER_KEY = '@forjafit_google_user_v1';
 const DRIVE_FILE_NAME = 'forjafit_data.json';
 
-export const GOOGLE_ANDROID_CLIENT_ID = 'SEU_ANDROID_CLIENT_ID.apps.googleusercontent.com';
+export const GOOGLE_ANDROID_CLIENT_ID = 'COLE_AQUI_SEU_ANDROID_CLIENT_ID.apps.googleusercontent.com';
 
 export const DRIVE_SCOPES = [
   'openid',
