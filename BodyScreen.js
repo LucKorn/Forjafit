@@ -7,6 +7,7 @@ import {
   TextInput,
   StyleSheet,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Plus, Trash2, Ruler } from 'lucide-react-native';
 import { useThemeStyles } from './Theme';
@@ -26,6 +27,8 @@ export default function BodyScreen({
 }) {
   const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const safeHistory = Array.isArray(history) ? history : [];
+  const { width, fontScale } = useWindowDimensions();
+  const singleColumn = width < 320 || fontScale >= 1.45;
 
   const [heightCm, setHeightCm] = useState(String(profile?.heightCm ?? ''));
   const [weightKg, setWeightKg] = useState(String(profile?.weightKg ?? ''));
@@ -118,25 +121,47 @@ export default function BodyScreen({
     ]);
   };
 
-  const renderMeasureTile = (label, value, setter) => (
-    <View style={styles.measureTile}>
-      <Text style={styles.measureLabel}>{label}</Text>
-      <TextInput
-        style={styles.measureInput}
-        keyboardType="numeric"
-        value={value}
-        onChangeText={setter}
-      />
-    </View>
-  );
+  const renderMeasureGrid = (fields) => {
+    const columns = singleColumn ? 1 : 2;
+    const rows = Array.from(
+      { length: Math.ceil(fields.length / columns) },
+      (_, i) => fields.slice(i * columns, (i + 1) * columns)
+    );
+
+    return (
+      <View style={styles.grid2}>
+        {rows.map((row, i) => (
+          <View key={i} style={styles.gridRow}>
+            {row.map(([key, label, value, setter]) => (
+              <View key={key} style={styles.measureTile}>
+                <Text style={styles.measureLabel}>{label}</Text>
+                <TextInput
+                  style={styles.measureInput}
+                  accessibilityLabel={label}
+                  keyboardType="numeric"
+                  value={value}
+                  onChangeText={setter}
+                  placeholder="—"
+                  placeholderTextColor={COLORS.textMuted}
+                />
+              </View>
+            ))}
+            {columns === 2 && row.length === 1 && (
+              <View style={styles.measureSpacer} />
+            )}
+          </View>
+        ))}
+      </View>
+    );
+  };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.eyebrow}>Antropometria & Perfil</Text>
       <Text style={styles.title}>Corpo & Medidas</Text>
 
-      <View style={styles.topCard}>
-        <View style={styles.topField}>
+      <View style={[styles.topCard, singleColumn && styles.topCardStacked]}>
+        <View style={[styles.topField, singleColumn && styles.topFieldStacked]}>
           <Text style={styles.topLabel}>ALTURA (CM)</Text>
           <TextInput
             style={styles.topInput}
@@ -146,7 +171,7 @@ export default function BodyScreen({
           />
         </View>
 
-        <View style={styles.topField}>
+        <View style={[styles.topField, singleColumn && styles.topFieldStacked]}>
           <Text style={styles.topLabel}>PESO ATUAL (KG)</Text>
           <TextInput
             style={[styles.topInput, { color: COLORS.orange }]}
@@ -156,7 +181,7 @@ export default function BodyScreen({
           />
         </View>
 
-        <View style={styles.imcBox}>
+        <View style={[styles.imcBox, singleColumn && styles.topFieldStacked]}>
           <Text style={styles.topLabel}>IMC ATUAL</Text>
           <Text style={styles.imcValue}>{bmi}</Text>
           {!!bmiLabel && <Text style={styles.imcSub}>{bmiLabel}</Text>}
@@ -172,17 +197,24 @@ export default function BodyScreen({
           </View>
         </View>
 
-        <View style={styles.grid2}>
-          {renderMeasureTile('Braço', armCm, setArmCm)}
-          {renderMeasureTile('Peitoral', chestCm, setChestCm)}
-          {renderMeasureTile('Cintura', waistCm, setWaistCm)}
-          {renderMeasureTile('Abdômen', abdomenCm, setAbdomenCm)}
-          {renderMeasureTile('Coxa', thighCm, setThighCm)}
-          {renderMeasureTile('Panturrilha', calfCm, setCalfCm)}
-        </View>
+        {renderMeasureGrid([
+          ['armCm', 'Braço', armCm, setArmCm],
+          ['chestCm', 'Peitoral', chestCm, setChestCm],
+          ['waistCm', 'Cintura', waistCm, setWaistCm],
+          ['abdomenCm', 'Abdômen', abdomenCm, setAbdomenCm],
+          ['thighCm', 'Coxa', thighCm, setThighCm],
+          ['calfCm', 'Panturrilha', calfCm, setCalfCm],
+        ])}
 
-        <Text style={[styles.circTitle,{marginTop:14}]}>Medidas adicionais (opcionais)</Text>
-        <View style={styles.grid2}>{extras.map(([k,label])=><View key={k} style={styles.measureTile}><Text style={styles.measureLabel}>{label}</Text><TextInput style={styles.measureInput} keyboardType="numeric" value={extraValues[k]||''} onChangeText={v=>setExtraValues(old=>({...old,[k]:v}))}/></View>)}</View>
+        <Text style={[styles.circTitle, { marginTop: 14, marginBottom: 10 }]}>
+          Medidas adicionais (opcionais)
+        </Text>
+        {renderMeasureGrid(extras.map(([k, label]) => [
+          k,
+          label,
+          extraValues[k] || '',
+          v => setExtraValues(old => ({ ...old, [k]: v })),
+        ]))}
         <TouchableOpacity style={styles.saveMonthBtn} onPress={handleSaveMonth}>
           <Plus size={17} color="#fff" />
           <Text style={styles.saveMonthText}>Salvar Medidas do Mês</Text>
@@ -206,7 +238,7 @@ export default function BodyScreen({
       ) : (
         safeHistory.map((item, idx) => (
           <View key={item?.id || `b-${idx}`} style={styles.histCard}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.histMonth}>{item.monthLabel}</Text>
               <Text style={styles.histDetail}>
                 Peso: {item.weightKg} kg • IMC: {item.bmi || '--'}
@@ -244,7 +276,9 @@ const makeStyles = COLORS => StyleSheet.create({
     marginBottom: 14,
     gap: 10,
   },
-  topField: { flex: 1 },
+  topCardStacked: { flexDirection: 'column', alignItems: 'stretch' },
+  topField: { flex: 1, minWidth: 0 },
+  topFieldStacked: { flex: 0, alignSelf: 'stretch' },
   topLabel: {
     color: COLORS.textMuted,
     fontSize: 10,
@@ -253,6 +287,9 @@ const makeStyles = COLORS => StyleSheet.create({
     marginBottom: 6,
   },
   topInput: {
+    width: "100%",
+    minWidth: 0,
+    minHeight: 44,
     backgroundColor: COLORS.cardElevated,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
@@ -264,7 +301,7 @@ const makeStyles = COLORS => StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
   },
-  imcBox: { flex: 1, alignItems: 'center' },
+  imcBox: { flex: 1, minWidth: 0, alignItems: 'center' },
   imcValue: { color: COLORS.text, fontSize: 20, fontWeight: '900' },
   imcSub: { color: COLORS.textMuted, fontSize: 10, marginTop: 2, textAlign: 'center' },
   circCard: {
@@ -279,35 +316,47 @@ const makeStyles = COLORS => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
     marginBottom: 14,
   },
   circTitle: { color: COLORS.text, fontSize: 17, fontWeight: '800' },
   tapeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   tapeText: { color: COLORS.textMuted, fontSize: 12 },
-  grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  grid2: { alignSelf: 'stretch', gap: 10 },
+  gridRow: { flexDirection: 'row', alignItems: 'stretch', gap: 10 },
   measureTile: {
-    width: '48%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 8,
     backgroundColor: COLORS.cardElevated,
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    padding: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  measureLabel: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '700' },
+  measureSpacer: { flex: 1, minWidth: 0 },
+  measureLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '700',
+    flexGrow: 1,
+  },
   measureInput: {
+    alignSelf: 'stretch',
+    width: '100%',
+    minWidth: 0,
+    minHeight: 44,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     borderRadius: 8,
     paddingHorizontal: 8,
-    paddingVertical: 5,
-    minWidth: 56,
+    paddingVertical: 8,
     color: COLORS.text,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
     textAlign: 'center',
   },
@@ -328,7 +377,7 @@ const makeStyles = COLORS => StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 10,
   },
-  histTitle: { color: COLORS.text, fontSize: 17, fontWeight: '800' },
+  histTitle: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 17, fontWeight: '800' },
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
