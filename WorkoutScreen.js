@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,14 @@ import {
   ScrollView,
   TextInput,
   StyleSheet,
-  Alert,
+  Alert, Modal,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
 import * as FeedbackMod from './feedback';
+import {estimateStrength,INTENSITIES} from './energy';
+import IsometricTimer from './IsometricTimer';
+import {dateKey} from './rpg';
 
 const BackIcon = Icons.ArrowLeft || View;
 const CheckIcon = Icons.Check || View;
@@ -81,9 +84,10 @@ const normalizeExercises = (workout) => {
       'targetReps',
       'repsTarget',
       'repetitions',
-      'repsCount',
+      'repsCount','defaultReps',
     ]);
-    const defaultReps = exReps != null ? String(exReps) : '10-12';
+    const timed=ex?.isIsometric===true||ex?.type==='time';
+    const defaultReps = timed?String(ex.durationSeconds||ex.target||exReps||30):(exReps != null ? String(exReps) : '10-12');
 
     const exWeight = pickFirstDefined(ex, [
       'weight',
@@ -91,7 +95,7 @@ const normalizeExercises = (workout) => {
       'load',
       'loadKg',
       'kg',
-      'carga',
+      'carga','defaultWeight',
     ]);
     const defaultWeight = exWeight != null ? String(exWeight) : '';
 
@@ -123,7 +127,7 @@ const normalizeExercises = (workout) => {
       return {
         weight: wVal != null ? String(wVal) : defaultWeight,
         reps: rVal != null ? String(rVal) : defaultReps,
-        done: Boolean(prev.done || prev.completed),
+        done: false,
       };
     });
 
@@ -131,6 +135,8 @@ const normalizeExercises = (workout) => {
       id: ex?.id || `ex-${idx}`,
       name: ex?.name || ex?.title || `Exercício ${idx + 1}`,
       targetSets,
+      isIsometric:timed,
+      durationSeconds:timed?Number(defaultReps)||30:0,
       reps: defaultReps,
       restSec: Number.isFinite(parsedRest) && parsedRest > 0 ? parsedRest : null,
       sets,
@@ -141,11 +147,13 @@ const normalizeExercises = (workout) => {
 export default function WorkoutScreen({
   workout,
   defaultRestSeconds = 60,
+  userWeightKg,
   onChangeDefaultRest,
   onFinish,
   onCancel,
   onStartRest,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const workoutSignature = useMemo(() => {
     try {
       return `${workout?.id || ''}|${JSON.stringify(workout?.exercises || [])}`;
@@ -158,6 +166,11 @@ export default function WorkoutScreen({
   const [startedAt] = useState(() => Date.now());
   const [elapsedSec, setElapsedSec] = useState(0);
   const [isStartingRest, setIsStartingRest] = useState(false);
+  const [finishDraft,setFinishDraft]=useState(null);
+  const [energyWeight,setEnergyWeight]=useState(String(userWeightKg??''));
+  const [intensity,setIntensity]=useState('moderate');
+  const savedRef=useRef(false);
+  const [timingSet,setTimingSet]=useState(null);
 
   useEffect(() => {
     setExercises(normalizeExercises(workout));
@@ -228,7 +241,7 @@ export default function WorkoutScreen({
     });
   };
 
-  const handleToggleDone = (exIdx, setIdx) => {
+  const handleToggleDone = (exIdx, setIdx, seconds) => {
     const targetEx = exercises[exIdx];
     const currentSet = targetEx?.sets?.[setIdx];
     if (!currentSet) return;
@@ -239,7 +252,7 @@ export default function WorkoutScreen({
       prev.map((ex, i) => {
         if (i !== exIdx) return ex;
         const nextSets = (ex.sets || []).map((s, j) =>
-          j === setIdx ? { ...s, done: nextDone } : s
+          j === setIdx ? { ...s, done: nextDone, ...(targetEx.isIsometric?{seconds:nextDone?(seconds??(Number(s.reps)||targetEx.durationSeconds)):0}:{}) } : s
         );
         return { ...ex, sets: nextSets };
       })
@@ -258,6 +271,7 @@ export default function WorkoutScreen({
   const totalVolumeKg = useMemo(() => {
     let sum = 0;
     exercises.forEach((ex) => {
+      if(ex.isIsometric)return;
       (ex.sets || []).forEach((s) => {
         if (!s?.done) return;
         const w = parseFloat(String(s.weight || '0').replace(',', '.')) || 0;
@@ -279,37 +293,23 @@ export default function WorkoutScreen({
   }, [exercises]);
 
   const handleFinishPress = () => {
-    Alert.alert(
-      'Encerrar treino',
-      'Salvar esta sessão no histórico e enviar este treino para o fim da fila?',
-      [
-        { text: 'Continuar', style: 'cancel' },
-        {
-          text: 'Encerrar e salvar',
-          onPress: () => {
-            safeTap(FeedbackMod?.triggerSuccessTap);
-            const now = new Date();
-            const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-            const durationMin = Math.max(1, Math.round(elapsedSec / 60));
-            onFinish?.({
-              id: `workout-${Date.now()}`,
-              workoutId: workout?.id || null,
-              workoutCode: workout?.code || '',
-              workoutName: workout?.name || 'Treino',
-              type: workout?.type || 'strength',
-              timestamp: now.getTime(),
-              dateLabel: `${String(now.getDate()).padStart(2, '0')} ${months[now.getMonth()]}`,
-              volumeKg: totalVolumeKg,
-              durationMin,
-              completedSets: completedSetsCount,
-              exercises,
-              summaryText: `${totalVolumeKg} kg • ${completedSetsCount} séries • ${durationMin} min`,
-            });
-          },
-        },
-      ]
-    );
+    if(savedRef.current||finishDraft)return;
+    if(timingSet!==null)return Alert.alert('Série em execução','Encerre a série por tempo antes de finalizar.');
+    if(!completedSetsCount)return Alert.alert('Treino sem séries','Conclua ao menos uma série para registrar o treino.');
+    const open=()=>{const end=Date.now();setFinishDraft({end,seconds:Math.max(1,Math.floor((end-startedAt)/1000))});};
+    if(exercises.some(ex=>ex.sets.some(s=>!s.done)))Alert.alert('Séries pendentes','Salvar somente as séries realizadas?',[{text:'Continuar treino',style:'cancel'},{text:'Finalizar',onPress:open}]);else open();
   };
+  const commitWorkout=withEnergy=>{
+    if(savedRef.current||!finishDraft)return;
+    const energy=withEnergy?estimateStrength(finishDraft.seconds,energyWeight,intensity):null;
+    if(withEnergy&&!energy)return Alert.alert('Peso inválido','Informe seu peso corporal para calcular a estimativa.');
+    savedRef.current=true;
+    const now=new Date(finishDraft.end),durationMin=Math.max(1,Math.round(finishDraft.seconds/60));
+    safeTap(FeedbackMod?.triggerSuccessTap);
+    onFinish?.({id:'workout-'+finishDraft.end,workoutId:workout?.id||null,workoutCode:workout?.code||'',workoutName:workout?.name||'Treino',type:'strength',timestamp:finishDraft.end,date:dateKey(startedAt),startedAt,endedAt:finishDraft.end,dateLabel:now.toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),volumeKg:totalVolumeKg,elapsedSec:finishDraft.seconds,durationMin,completedSets:completedSetsCount,exercises,
+      ...(energy?{energyEstimate:energy,caloriesActive:energy.activeKcal,caloriesTotal:energy.totalKcal,weightUsedKg:energy.weightKg}:{}),summaryText:totalVolumeKg+' kg • '+completedSetsCount+' séries • '+durationMin+' min'});
+  };
+  const preview=finishDraft?estimateStrength(finishDraft.seconds,energyWeight,intensity):null;
 
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
@@ -317,7 +317,7 @@ export default function WorkoutScreen({
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onCancel}>
+        <TouchableOpacity style={styles.backBtn} onPress={()=>timingSet!==null?Alert.alert('Série em execução','Cancele ou conclua a série antes de sair.'):Alert.alert('Sair do treino?','As séries desta sessão ainda não foram salvas.',[{text:'Continuar',style:'cancel'},{text:'Sair',style:'destructive',onPress:onCancel}])}>
           <BackIcon size={18} color={COLORS.text} />
           <Text style={styles.backText}>Sair</Text>
         </TouchableOpacity>
@@ -343,18 +343,20 @@ export default function WorkoutScreen({
               <View style={styles.exHeader}>
                 <Text style={styles.exName}>{ex.name}</Text>
                 <Text style={styles.exMeta}>
-                  {(ex.sets || []).length} séries • Meta: {ex.reps} reps • Descanso: {ex.restSec || fallbackRestSeconds}s
+                  {(ex.sets || []).length} séries • Meta: {ex.reps} {ex.isIsometric?'s':'reps'} • Descanso: {ex.restSec || fallbackRestSeconds}s
                 </Text>
               </View>
 
-              <View style={styles.colHeader}>
+              {!ex.isIsometric&&<View style={styles.colHeader}>
                 <Text style={[styles.colText, { width: 62 }]}>Série</Text>
                 <Text style={[styles.colText, { flex: 1, textAlign: 'center' }]}>Peso (kg)</Text>
                 <Text style={[styles.colText, { flex: 1, textAlign: 'center' }]}>Reps</Text>
                 <Text style={[styles.colText, { width: 42, textAlign: 'center' }]}>OK</Text>
-              </View>
+              </View>}
 
-              {(ex.sets || []).map((s, setIdx) => (
+              {(ex.sets || []).map((s, setIdx) => ex.isIsometric? (
+                <View key={ex.id+'-iso-'+setIdx} style={styles.setRow}><Text style={styles.setNum}>#{setIdx+1}</Text><IsometricTimer targetSeconds={s.reps} done={s.done} active={timingSet===ex.id+'-'+setIdx} locked={timingSet!==null&&timingSet!==ex.id+'-'+setIdx} onActiveChange={v=>setTimingSet(v?ex.id+'-'+setIdx:null)} onComplete={sec=>handleToggleDone(exIdx,setIdx,sec)}/></View>
+              ) : (
                 <View key={`${ex.id}-s-${setIdx}`} style={[styles.setRow, s.done && styles.setRowDone]}>
                   <Text style={styles.setNum}>#{setIdx + 1}</Text>
                   <TextInput
@@ -375,7 +377,7 @@ export default function WorkoutScreen({
                   />
                   <TouchableOpacity
                     style={[styles.checkBtn, s.done && styles.checkBtnDone]}
-                    onPress={() => handleToggleDone(exIdx, setIdx)}
+                    onPress={() => timingSet===null&&handleToggleDone(exIdx, setIdx)}
                   >
                     <CheckIcon size={16} color="#fff" />
                   </TouchableOpacity>
@@ -393,11 +395,24 @@ export default function WorkoutScreen({
           <Text style={styles.finishBottomText}>ENCERRAR TREINO E ROTACIONAR FILA</Text>
         </TouchableOpacity>
       </ScrollView>
+      <Modal visible={!!finishDraft} transparent animationType="fade" onRequestClose={()=>setFinishDraft(null)}>
+        <View style={styles.energyBackdrop}><ScrollView contentContainerStyle={styles.energyContainer} keyboardShouldPersistTaps="handled"><View style={styles.energyCard}>
+          <Text style={styles.energyTitle}>Concluir treino</Text><Text style={styles.energyText}>Tempo total: {finishDraft?Math.floor(finishDraft.seconds/60)+' min '+finishDraft.seconds%60+' s':''}</Text>
+          <Text style={styles.energyText}>Peso corporal (kg)</Text><TextInput style={styles.energyInput} keyboardType="decimal-pad" value={energyWeight} onChangeText={setEnergyWeight}/>
+          <Text style={styles.energyText}>Intensidade da sessão inteira</Text>{Object.entries(INTENSITIES).map(([key,item])=><TouchableOpacity key={key} style={[styles.energyChoice,key===intensity&&{borderColor:COLORS.orange,backgroundColor:COLORS.orangeDim}]} onPress={()=>setIntensity(key)}><Text style={styles.energyText}>{item.label}</Text></TouchableOpacity>)}
+          {preview&&<Text style={styles.energyTitle}>{preview.activeKcal} kcal ativas · {preview.totalKcal} kcal totais</Text>}
+          <Text style={styles.energyText}>Estimativa por MET, não uma medição direta. Inclui os intervalos.</Text>
+          <TouchableOpacity style={styles.finishBottomBtn} onPress={()=>commitWorkout(true)}><Text style={styles.finishBottomText}>Salvar com estimativa</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.energyChoice} onPress={()=>commitWorkout(false)}><Text style={styles.energyText}>Salvar sem calorias</Text></TouchableOpacity>
+          <TouchableOpacity style={styles.energyChoice} onPress={()=>setFinishDraft(null)}><Text style={styles.energyText}>Voltar ao treino</Text></TouchableOpacity>
+        </View></ScrollView></View>
+      </Modal>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
+  energyBackdrop:{flex:1,backgroundColor:'rgba(0,0,0,0.7)'},energyContainer:{flexGrow:1,justifyContent:'center',padding:18},energyCard:{backgroundColor:COLORS.card,borderRadius:18,padding:18,gap:9},energyTitle:{color:COLORS.text,fontSize:19,fontWeight:'800'},energyText:{color:COLORS.textSecondary,fontSize:14},energyInput:{color:COLORS.text,backgroundColor:COLORS.bg,borderColor:COLORS.borderLight,borderWidth:1,borderRadius:9,padding:10,fontSize:18},energyChoice:{padding:10,borderRadius:9,borderColor:COLORS.borderLight,borderWidth:1},
   container: { flex: 1, backgroundColor: COLORS.bg },
   header: {
     flexDirection: 'row',
