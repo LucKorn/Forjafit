@@ -132,6 +132,7 @@ export default function EvolutionScreen({
   const [selectedSession, setSelectedSession] = useState(null);
   const [satellite, setSatellite] = useState(true);
   const [showSplits, setShowSplits] = useState(false);
+  const [selectedMonthKey, setSelectedMonthKey] = useState('all');
 
   const now = new Date();
   const currentMonth = now.getMonth();
@@ -145,6 +146,33 @@ export default function EvolutionScreen({
     [history]
   );
 
+  const monthOptions = useMemo(() => {
+    const map = new Map();
+    items.forEach((it) => {
+      const ts = Number(it?.timestamp) || 0;
+      if (!ts) return;
+      const d = new Date(ts);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const key = `${y}-${m}`;
+      if (!map.has(key)) {
+        map.set(key, { key, label: `${MONTHS[m]}/${String(y).slice(-2)}`, year: y, month: m });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => (b.year - a.year) || (b.month - a.month));
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    if (selectedMonthKey === 'all') return items;
+    const [yStr, mStr] = selectedMonthKey.split('-');
+    const y = Number(yStr);
+    const m = Number(mStr);
+    return items.filter((it) => {
+      const d = new Date(it?.timestamp || 0);
+      return d.getFullYear() === y && d.getMonth() === m;
+    });
+  }, [items, selectedMonthKey]);
+
   const monthItems = useMemo(
     () =>
       items.filter((item) => {
@@ -156,37 +184,37 @@ export default function EvolutionScreen({
 
   const totalCardioKm = useMemo(
     () =>
-      items
+      filteredItems
         .filter((i) => i?.type === 'cardio')
         .reduce((acc, i) => acc + (Number(i?.distanceKm) || 0), 0),
-    [items]
+    [filteredItems]
   );
 
   const totalStrengthKg = useMemo(
     () =>
-      items
+      filteredItems
         .filter((i) => i?.type !== 'cardio')
         .reduce((acc, i) => acc + (Number(i?.volumeKg) || 0), 0),
-    [items]
+    [filteredItems]
   );
 
   const volumeBars = useMemo(() => {
-    const strength = items.filter((i) => i?.type !== 'cardio').slice(0, 7).reverse();
+    const strength = filteredItems.filter((i) => i?.type !== 'cardio').slice(0, 7).reverse();
     return strength.map((s, idx) => ({
       key: s?.id || `vol-${idx}`,
       label: s?.dateLabel || `#${idx + 1}`,
       value: Number(s?.volumeKg) || 0,
     }));
-  }, [items]);
+  }, [filteredItems]);
 
   const cardioBars = useMemo(() => {
-    const cardio = items.filter((i) => i?.type === 'cardio').slice(0, 7).reverse();
+    const cardio = filteredItems.filter((i) => i?.type === 'cardio').slice(0, 7).reverse();
     return cardio.map((s, idx) => ({
       key: s?.id || `km-${idx}`,
       label: s?.dateLabel || `#${idx + 1}`,
       value: Number(s?.distanceKm) || 0,
     }));
-  }, [items]);
+  }, [filteredItems]);
 
   const monthlyFrequencyBars = useMemo(() => {
     const out = [];
@@ -279,7 +307,7 @@ export default function EvolutionScreen({
       <View style={styles.summaryRow}>
         <View style={styles.summaryCard}>
           <Text style={styles.summaryLabel}>Sessões</Text>
-          <Text style={styles.summaryValue}>{items.length}</Text>
+          <Text style={styles.summaryValue}>{filteredItems.length}</Text>
         </View>
         <View style={styles.summaryCard}>
           <Text style={styles.summaryLabel}>Cardio total</Text>
@@ -319,12 +347,42 @@ export default function EvolutionScreen({
 
       <Text style={styles.sectionTitle}>SESSÕES REGISTRADAS</Text>
 
-      {items.length === 0 ? (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.monthFilterScroll}
+        contentContainerStyle={styles.monthFilterRow}
+      >
+        <TouchableOpacity
+          style={[styles.monthChip, selectedMonthKey === 'all' && styles.monthChipActive]}
+          onPress={() => setSelectedMonthKey('all')}
+        >
+          <Text style={[styles.monthChipText, selectedMonthKey === 'all' && styles.monthChipTextActive]}>
+            Todos os meses
+          </Text>
+        </TouchableOpacity>
+        {monthOptions.map((opt) => {
+          const active = selectedMonthKey === opt.key;
+          return (
+            <TouchableOpacity
+              key={opt.key}
+              style={[styles.monthChip, active && styles.monthChipActive]}
+              onPress={() => setSelectedMonthKey(opt.key)}
+            >
+              <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      {filteredItems.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>Nenhum treino registrado ainda.</Text>
+          <Text style={styles.emptyText}>Nenhum treino registrado neste período.</Text>
         </View>
       ) : (
-        items.map((session, idx) => {
+        filteredItems.map((session, idx) => {
           const isCardio = session?.type === 'cardio';
           const routeCount = extractRouteCoords(session).length;
           return (
@@ -580,8 +638,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.8,
     marginTop: 4,
-    marginBottom: 10,
+    marginBottom: 8,
   },
+  monthFilterScroll: { marginBottom: 10 },
+  monthFilterRow: { flexDirection: 'row', gap: 8, paddingRight: 8 },
+  monthChip: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  monthChipActive: {
+    backgroundColor: 'rgba(249,115,22,0.18)',
+    borderColor: COLORS.orange,
+  },
+  monthChipText: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700' },
+  monthChipTextActive: { color: COLORS.orange, fontWeight: '800' },
   emptyCard: {
     backgroundColor: COLORS.card,
     borderWidth: 1,
