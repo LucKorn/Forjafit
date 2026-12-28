@@ -16,7 +16,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20.18.1'
           cache: npm
 
       - name: Setup Java
@@ -26,16 +26,19 @@ jobs:
           java-version: 17
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      - name: Expo Prebuild Android
-        run: npx expo prebuild --platform android --non-interactive
+      - name: Generate native Android project
+        env:
+          NODE_ENV: production
+          EXPO_NO_DOTENV: '1'
+        run: npx expo prebuild --platform android --clean --no-install
 
       - name: Build Release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: forjafit-apk
