@@ -1,12 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { Alert, Modal, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from 'react-native';
 import { FolderOpen, Share2, Upload, Cloud, X, RefreshCw, HardDrive } from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
+import DriveBackupPanel from './DriveBackupPanel';
 import { exportFullBackup, saveBackupToFolder, pickBackup, isCompleteBackup, mergeAppData,
   replaceFromBackup, exportPreviousBackup, enableAutomaticBackup, disableAutomaticBackup,
   syncAutomaticBackup } from './storage';
 
 function Action({ icon: Icon, label, detail, primary, disabled, onPress }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   return (
     <TouchableOpacity style={[styles.action, primary && styles.primary, disabled && styles.disabled]} disabled={disabled} onPress={onPress}>
       <Icon size={21} color={primary ? '#fff' : COLORS.orange} />
@@ -19,7 +21,8 @@ function Action({ icon: Icon, label, detail, primary, disabled, onPress }) {
 }
 
 export default function BackupPanel({ visible, onClose, getData, awaitPending, onRestore, onRetryLocal,
-  localError, autoConfig, autoError, onAutoConfig, onAutoError }) {
+  localError, autoConfig, autoError, onAutoConfig, onAutoError, driveConfig,driveError,onDriveConfig,onDriveError }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const [busyLabel,setBusyLabel] = useState('');
   const [pending,setPending] = useState(null);
   const guard = useRef(false);
@@ -83,6 +86,7 @@ export default function BackupPanel({ visible, onClose, getData, awaitPending, o
           {pending ? (
             <View style={styles.card}>
               <Text style={styles.heading}>Conferir arquivo</Text>
+              {pending.legacySource&&<Text style={styles.note}>Backup convertido da versão GS + HTML. Mesclar preserva seus dados Android e importa o histórico; substituir também aplica as fichas, ordem e metas antigas.</Text>}
               <Text style={styles.note}>{pending.workouts.length} fichas • {pending.history?.length || 0} sessões • {pending.bodyHistory?.length || 0} medidas</Text>
               {!isCompleteBackup(pending) && <Text style={styles.warning}>Este arquivo contém dados parciais. Só é possível mesclar.</Text>}
               <Action icon={Upload} primary label="Mesclar com meus dados" detail="Mantém o histórico e evita sessões duplicadas pelo ID. Fichas com o mesmo ID recebem os dados importados." disabled={busy} onPress={() => restore(false)} />
@@ -95,12 +99,13 @@ export default function BackupPanel({ visible, onClose, getData, awaitPending, o
                 <Text style={styles.heading}>Exportar ou restaurar</Text>
                 <Action icon={FolderOpen} primary label="Salvar arquivo em pasta" detail="Escolha uma pasta do Android para guardar seu JSON." disabled={busy} onPress={() => run('Exportando arquivo…',async () => { if (await saveBackupToFolder(getData())) Alert.alert('Arquivo salvo','Backup criado e conferido na pasta escolhida.'); })} />
                 <Action icon={Share2} label="Compartilhar / Google Drive" detail="Escolha o Drive ou outro aplicativo no menu do Android." disabled={busy} onPress={() => run('Preparando arquivo…',() => exportFullBackup(getData()))} />
-                <Action icon={Upload} label="Restaurar arquivo JSON" detail="Selecione o backup do aparelho ou do Drive." disabled={busy} onPress={() => run('Lendo arquivo…',async () => { const file = await pickBackup(); if (file) setPending(file); })} />
+                <Action icon={Upload} label="Restaurar arquivo JSON" detail="Selecione um backup Android ou GS + HTML do aparelho ou do Drive." disabled={busy} onPress={() => run('Lendo arquivo…',async () => { const file = await pickBackup(); if (file) setPending(file); })} />
                 <Action icon={HardDrive} label="Compartilhar cópia anterior" detail="Dados guardados antes da última restauração." disabled={busy} onPress={() => run('Preparando cópia…',exportPreviousBackup)} />
               </View>
+              <DriveBackupPanel config={driveConfig} error={driveError} onConfig={onDriveConfig} onError={onDriveError} getData={getData} awaitPending={awaitPending} onPick={setPending} disabled={busy}/>
               <View style={styles.card}>
                 <View style={styles.statusRow}><Cloud size={20} color={COLORS.orange}/><Text style={[styles.heading,{flex:1}]}>Backup automático em pasta</Text><Text style={{color:autoConfig ? COLORS.green : COLORS.textMuted,fontWeight:'700'}}>{autoConfig?'ATIVO':'INATIVO'}</Text></View>
-                <Text style={styles.note}>Ao salvar alterações, o ForjaFit atualiza uma das duas cópias na pasta autorizada. Não é sincronização direta com o Google Drive.</Text>
+                <Text style={styles.note}>Ao salvar alterações, o ForjaFit atualiza uma das duas cópias na pasta autorizada. Alternativa local ao backup Google Drive.</Text>
                 {!!autoConfig && <Text style={styles.note}>Última cópia confirmada: {lastSaved}</Text>}
                 {!!autoError && <Text style={styles.warning}>{autoError}</Text>}
                 <Action icon={FolderOpen} label={autoConfig?'Trocar pasta':'Ativar backup automático'} detail="As cópias anteriores não serão apagadas." disabled={busy} onPress={() => run('Configurando pasta…',async () => {
@@ -125,7 +130,7 @@ export default function BackupPanel({ visible, onClose, getData, awaitPending, o
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   safe:{flex:1,backgroundColor:COLORS.bg}, header:{paddingHorizontal:18,paddingVertical:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:COLORS.border},
   title:{color:COLORS.text,fontSize:20,fontWeight:'800'},content:{padding:16,gap:14,paddingBottom:38},
   card:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.border,borderRadius:15,padding:14,gap:10},section:{color:COLORS.textMuted,fontSize:11,fontWeight:'800',letterSpacing:0.7},
