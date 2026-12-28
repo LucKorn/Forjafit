@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef, Component } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView, Alert,
+  View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView, Alert, AppState,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
-import { COLORS } from './colors';
+import { ThemeContext,paletteFor } from './Theme';
+import RpgScreen from './RpgScreen';
+import ManualCardio from './ManualCardio';
+import { rpgStats } from './rpg';
+import {recoverGpsDraft,discardGps} from './gpsTracking';
+import {getDriveConfig,syncDriveBackup} from './googleDriveAuth';
 import { INITIAL_DATA } from './initialData';
 import { loadAppData, saveAppData, getAutoBackupConfig, syncAutomaticBackup, preserveBeforeRestore } from './storage';
 import BackupPanel from './BackupPanel';
@@ -14,9 +19,6 @@ import EvolutionScreen from './EvolutionScreen';
 import SheetsScreen from './SheetsScreen';
 import BodyScreen from './BodyScreen';
 import RestBar from './RestBar';
-
-let KeepAwakeMod = null;
-try { KeepAwakeMod = require('expo-keep-awake'); } catch (e) {}
 
 const ZapIcon = Icons.Zap || View;
 const ChartIcon = Icons.BarChart2 || Icons.TrendingUp || View;
@@ -35,6 +37,7 @@ class ErrorBoundary extends Component {
     console.log('ForjaFit ErrorBoundary:', error, info);
   }
   render() {
+    const { styles }=this.props;
     if (this.state.hasError) {
       return (
         <SafeAreaView style={styles.safe}>
@@ -60,11 +63,15 @@ class ErrorBoundary extends Component {
 
 export default function App() {
   const [appData, setAppData] = useState(INITIAL_DATA);
+  const COLORS=paletteFor(appData.theme),styles=React.useMemo(()=>makeStyles(COLORS),[COLORS]);
+  const [manualCardio,setManualCardio]=useState(false);
+  const [driveConfig,setDriveConfig]=useState(null),[driveError,setDriveError]=useState('');
   const [activeTab, setActiveTab] = useState('treinos');
   const [activeWorkout, setActiveWorkout] = useState(null);
   const [autoOpenNewSheet, setAutoOpenNewSheet] = useState(false);
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
+  const [restInstance,setRestInstance]=useState(0);
   const [backupOpen, setBackupOpen] = useState(false);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -76,13 +83,6 @@ export default function App() {
   // Serialize local changes and their external backup, including restore.
   const persistQueue = useRef(Promise.resolve());
 
-
-  useEffect(() => {
-    KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
-    return () => {
-      try { KeepAwakeMod?.deactivateKeepAwake?.('forjafit-always-on'); } catch (e) {}
-    };
-  }, []);
 
   const syncFromStorage = useCallback(async () => {
     setReady(false);
@@ -98,6 +98,8 @@ export default function App() {
       } catch (e) {
         setAutoError('Não foi possível ler a configuração do backup automático.');
       }
+      try{setDriveConfig(await getDriveConfig());}catch(e){setDriveError('Não foi possível carregar a conta Google.');}
+      try {const gps=await recoverGpsDraft();if(gps){if(next.history.some(h=>h.id===gps.id)){await discardGps();}else setActiveWorkout({...gps.workout,id:gps.workout?.id||'cardio-gps',type:'cardio'});}}catch(e){Alert.alert('Atividade GPS','Não foi possível recuperar o registro anterior. Abra Cardio para tentar novamente.');}
       setReady(true);
     } catch (e) {
       setLoadError('Não foi possível ler seus dados. Nenhum dado foi substituído. ' + (e?.message || ''));
@@ -116,6 +118,16 @@ export default function App() {
     }
   };
 
+  const updateDrive=(snapshot)=>{
+    // Network backups never block local saves. Authorization is rechecked for every upload.
+    syncDriveBackup(snapshot).then(c=>{setDriveConfig(c);setDriveError('');}).catch(e=>setDriveError(e.message||'Backup Google pendente.'));
+  };
+  useEffect(()=>{
+    if(!ready||!driveConfig?.enabled)return;
+    const resume=()=>persistQueue.current.catch(()=>false).then(ok=>{if(ok!==false&&!localError)updateDrive(dataRef.current);});
+    const sub=AppState.addEventListener('change',state=>{if(state==='active')resume();});
+    resume();return()=>sub.remove();
+  },[ready,driveConfig?.enabled,localError]);
   const persist = (nextData) => {
     dataRef.current = nextData;
     setAppData(nextData);
@@ -131,6 +143,7 @@ export default function App() {
         }
         return false;
       }
+      updateDrive(nextData);
       await updateAuto(nextData);
       return true;
     });
@@ -147,6 +160,7 @@ export default function App() {
     setAppData(nextData);
     generation.current++;
     setLocalError('');
+    updateDrive(nextData);
     await updateAuto(nextData);
   };
 
@@ -156,7 +170,7 @@ export default function App() {
     const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     const safe = Math.max(1, Math.min(3600, parsed));
-    persist({ ...dataRef.current, defaultRestSeconds: safe });
+    if(dataRef.current.defaultRestSeconds!==safe)persist({ ...dataRef.current, defaultRestSeconds: safe });
     if (restSeconds !== null) {
       setRestTotal(safe);
       setRestSeconds(safe);
@@ -194,18 +208,20 @@ export default function App() {
     return list;
   };
 
-  const handleFinishWorkout = (sessionRecord) => {
-    const currentHistory = Array.isArray(dataRef.current?.history) ? dataRef.current.history : [];
-    const nextWorkouts = rotateWorkoutsQueue(dataRef.current?.workouts, sessionRecord, activeWorkout);
-
-    persist({
-      ...dataRef.current,
-      workouts: nextWorkouts,
-      history: [sessionRecord, ...currentHistory],
-    });
-    setActiveWorkout(null);
-    setRestSeconds(null);
-    setActiveTab('evolucao');
+  const handleFinishWorkout = async (sessionRecord) => {
+    const current=dataRef.current;
+    const already=current.history.some(x=>x.id===sessionRecord.id);
+    const previous=rpgStats(current);
+    const next=already?current:{...current,workouts:sessionRecord.type==='cardio'?current.workouts:rotateWorkoutsQueue(current.workouts,sessionRecord,activeWorkout),history:[sessionRecord,...current.history]};
+    const nextStats=rpgStats(next);
+    const gps=sessionRecord.source==='gps';
+    const ok=await persist(next);
+    if(gps&&!ok)return false; // keep the persistent draft and enable retry
+    if(gps&&ok){try{await discardGps();}catch(e){Alert.alert('Atividade salva','Histórico gravado, mas o rascunho não foi limpo. Ao reabrir, ele será reconhecido pelo ID.');}}
+    setActiveWorkout(null);setRestSeconds(null);setActiveTab('evolucao');setManualCardio(false);
+    const delta=nextStats.total-previous.total;
+    if(ok&&delta>0)Alert.alert(nextStats.lv>previous.lv?'Novo nível!':'Forja RPG','+'+delta+' XP • Nível '+nextStats.lv+(nextStats.lv>previous.lv?' — Parabéns!':''));
+    return ok;
   };
 
   const handleDeleteSession = (sessionId) => {
@@ -226,17 +242,8 @@ export default function App() {
 
   const handleSaveBodyMonth = (record) => {
     const currentBody = Array.isArray(dataRef.current?.bodyHistory) ? dataRef.current.bodyHistory : [];
-    const nextProfile = {
-      ...(dataRef.current?.bodyProfile || INITIAL_DATA.bodyProfile),
-      heightCm: record.heightCm,
-      weightKg: record.weightKg,
-      armCm: record.armCm,
-      chestCm: record.chestCm,
-      waistCm: record.waistCm,
-      abdomenCm: record.abdomenCm,
-      thighCm: record.thighCm,
-      calfCm: record.calfCm,
-    };
+    const {id,timestamp,monthLabel,date,bmi,...measurements}=record;
+    const nextProfile={...(dataRef.current?.bodyProfile||{}),...Object.fromEntries(Object.entries(measurements).filter(([,v])=>v!=null))};
     persist({ ...dataRef.current, bodyProfile: nextProfile, bodyHistory: [record, ...currentBody] });
   };
 
@@ -252,6 +259,7 @@ export default function App() {
     const safe = Number.isFinite(parsed) && parsed > 0 ? Math.min(3600, parsed) : defaultRestSeconds;
     setRestTotal(safe);
     setRestSeconds(safe);
+    setRestInstance(v=>v+1);
   };
 
   const resetToHome = () => {
@@ -275,16 +283,16 @@ export default function App() {
   }
 
   return (
-    <ErrorBoundary onReset={resetToHome}>
+    <ThemeContext.Provider value={COLORS}><ErrorBoundary onReset={resetToHome} styles={styles}>
       <SafeAreaView style={styles.safe}>
-        <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
+        <StatusBar barStyle={appData.theme==='light'?'dark-content':'light-content'} backgroundColor={COLORS.bg} />
         <View style={styles.body}>
           {activeWorkout ? (
             activeWorkout.type === 'cardio' ? (
               <GpsCardioScreen
                 key={activeWorkout.id || 'active-cardio'}
                 workout={activeWorkout}
-                userWeightKg={appData?.bodyProfile?.weightKg || 78}
+                userWeightKg={appData?.bodyProfile?.weightKg}
                 onFinish={handleFinishWorkout}
                 onCancel={() => { setActiveWorkout(null); setRestSeconds(null); }}
               />
@@ -292,6 +300,7 @@ export default function App() {
               <WorkoutScreen
                 key={activeWorkout.id || 'active-workout'}
                 workout={activeWorkout}
+                userWeightKg={appData?.bodyProfile?.weightKg}
                 defaultRestSeconds={defaultRestSeconds}
                 onChangeDefaultRest={handleSetDefaultRest}
                 onFinish={handleFinishWorkout}
@@ -305,10 +314,11 @@ export default function App() {
                 <View style={styles.accountBar}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.accountLabel}>BACKUP DOS TREINOS</Text>
-                    <Text style={[styles.accountEmail, (autoError || localError) && {color: COLORS.amber}]} numberOfLines={2}>
-                      {localError ? 'Dados ainda não salvos' : autoError ? 'Verificar backup automático' : autoConfig ? 'Cópia automática ativa' : 'Fichas, histórico, rotas e medidas'}
+                    <Text style={[styles.accountEmail, (autoError || localError || driveError) && {color: COLORS.amber}]} numberOfLines={2}>
+                      {localError ? 'Dados ainda não salvos' : (autoError||driveError) ? 'Verificar backup automático' : driveConfig?.enabled?'Backup Google ativo':autoConfig ? 'Cópia automática ativa' : 'Fichas, histórico, rotas e medidas'}
                     </Text>
                   </View>
+                  <TouchableOpacity accessibilityLabel="Alternar tema" style={styles.themeBtn} onPress={()=>persist({...dataRef.current,theme:appData.theme==='light'?'dark':'light'})}>{appData.theme==='light'?<Icons.Moon color={COLORS.text} size={20}/>:<Icons.Sun color={COLORS.text} size={20}/>}</TouchableOpacity>
                   <TouchableOpacity style={styles.loginBtn} onPress={() => setBackupOpen(true)}>
                     <Text style={styles.loginText}>Backup</Text>
                   </TouchableOpacity>
@@ -318,6 +328,9 @@ export default function App() {
                 <HomeScreen
                   workouts={appData?.workouts || INITIAL_DATA.workouts}
                   history={appData?.history || []}
+                  rpgData={appData}
+                  onOpenRpg={()=>setActiveTab('rpg')}
+                  onManualCardio={()=>setManualCardio(true)}
                   onStartWorkout={(w) => { if (w && typeof w === 'object') setActiveWorkout(w); }}
                   onOpenNewWorkout={() => { setAutoOpenNewSheet(true); setActiveTab('fichas'); }}
                 />
@@ -338,6 +351,7 @@ export default function App() {
                   onConsumeAutoOpen={() => setAutoOpenNewSheet(false)}
                 />
               )}
+              {activeTab==='rpg' && <RpgScreen data={appData} onSaveGoals={(goal,cardioGoal)=>persist({...dataRef.current,goal,cardioGoal})}/>}
               {activeTab === 'corpo' && (
                 <BodyScreen
                   profile={appData?.bodyProfile || INITIAL_DATA.bodyProfile}
@@ -353,6 +367,7 @@ export default function App() {
 
         {restSeconds !== null && typeof RestBar === 'function' && (
           <RestBar
+            key={restInstance}
             secondsLeft={restSeconds}
             totalSeconds={restTotal}
             onSetSeconds={(sec) => {
@@ -364,7 +379,7 @@ export default function App() {
               persist({ ...dataRef.current, defaultRestSeconds: safe });
             }}
             onDismiss={() => setRestSeconds(null)}
-            onTick={() => setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))}
+            onTick={seconds => setRestSeconds(seconds)}
           />
         )}
 
@@ -382,12 +397,14 @@ export default function App() {
               <FileIcon size={20} color={activeTab === 'fichas' ? COLORS.orange : COLORS.textMuted} />
               <Text style={[styles.tabText, activeTab === 'fichas' && styles.tabTextActive]}>Fichas</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.tabItem} onPress={()=>setActiveTab('rpg')}><Icons.Trophy size={20} color={activeTab==='rpg'?COLORS.orange:COLORS.textMuted}/><Text style={[styles.tabText, activeTab==='rpg'&&styles.tabTextActive]}>RPG</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tabItem} onPress={() => setActiveTab('corpo')}>
               <UserIcon size={20} color={activeTab === 'corpo' ? COLORS.orange : COLORS.textMuted} />
               <Text style={[styles.tabText, activeTab === 'corpo' && styles.tabTextActive]}>Corpo</Text>
             </TouchableOpacity>
           </View>
         )}
+        {manualCardio&&<ManualCardio onClose={()=>setManualCardio(false)} onSave={handleFinishWorkout}/>}
         {backupOpen && <BackupPanel
           visible={backupOpen}
           onClose={() => setBackupOpen(false)}
@@ -400,13 +417,15 @@ export default function App() {
           autoError={autoError}
           onAutoConfig={setAutoConfig}
           onAutoError={setAutoError}
+          driveConfig={driveConfig} driveError={driveError} onDriveConfig={setDriveConfig} onDriveError={setDriveError}
         />}
       </SafeAreaView>
-    </ErrorBoundary>
+    </ErrorBoundary></ThemeContext.Provider>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
+  themeBtn:{padding:7,borderRadius:8,borderColor:COLORS.borderLight,borderWidth:1},
   safe: { flex: 1, backgroundColor: COLORS.bg },
   body: { flex: 1 },
   accountWrap: { paddingHorizontal: 14, paddingTop: 10 },
