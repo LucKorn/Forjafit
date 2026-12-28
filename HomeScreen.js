@@ -7,7 +7,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
+import {RpgSummary} from './RpgScreen';
 
 const PlayIcon = Icons.Play || View;
 const PlusIcon = Icons.Plus || View;
@@ -22,7 +23,9 @@ export default function HomeScreen({
   history = [],
   onStartWorkout,
   onOpenNewWorkout,
+  rpgData,onOpenRpg,onManualCardio,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
@@ -86,6 +89,7 @@ export default function HomeScreen({
         </View>
       </TouchableOpacity>
 
+      <TouchableOpacity onPress={onManualCardio} style={{padding:10,borderColor:COLORS.borderLight,borderWidth:1,borderRadius:10,marginBottom:12,alignItems:'center'}}><Text style={{color:COLORS.text,fontWeight:'700'}}>+ Registrar cardio manual</Text></TouchableOpacity>
       {/* PRÓXIMO DA FILA (MUSCULAÇÃO) */}
       <View style={styles.queueHeader}>
         <Text style={styles.queueLabel}>● PRÓXIMO DA FILA</Text>
@@ -168,11 +172,12 @@ export default function HomeScreen({
           </Text>
         </View>
       )}
+      {!!rpgData&&<RpgSummary data={rpgData} onOpen={onOpenRpg}/>}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: 16, paddingBottom: 32 },
   topRow: {
