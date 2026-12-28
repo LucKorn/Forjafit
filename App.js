@@ -1,18 +1,11 @@
 import React, { useState, useEffect, useCallback, Component } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView,
+  View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView, Alert,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
 import { INITIAL_DATA } from './initialData';
-import { loadAppData, saveAppData } from './storage';
-import {
-  useGoogleDriveAuth,
-  saveGoogleSession,
-  clearGoogleSession,
-  fetchGoogleUserInfo,
-  getGoogleUser,
-} from './googleDriveAuth';
+import { loadAppData, saveAppData, exportFullBackup, importFullBackup } from './storage';
 import HomeScreen from './HomeScreen';
 import WorkoutScreen from './WorkoutScreen';
 import GpsCardioScreen from './GpsCardioScreen';
@@ -71,9 +64,7 @@ export default function App() {
   const [autoOpenNewSheet, setAutoOpenNewSheet] = useState(false);
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
-
-  const [googleUser, setGoogleUser] = useState(null);
-  const [authRequest, authResponse, promptGoogleAuth] = useGoogleDriveAuth();
+  const [backupBusy, setBackupBusy] = useState(false);
 
   useEffect(() => {
     KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
@@ -90,34 +81,37 @@ export default function App() {
 
   useEffect(() => {
     syncFromStorage();
-    getGoogleUser()
-      .then((u) => {
-        if (u) setGoogleUser(u);
-      })
-      .catch(() => {});
   }, [syncFromStorage]);
-
-  useEffect(() => {
-    if (authResponse?.type === 'success') {
-      const token = authResponse.authentication?.accessToken;
-      if (!token) return;
-      (async () => {
-        const info = await fetchGoogleUserInfo(token).catch(() => null);
-        await saveGoogleSession(token, info);
-        setGoogleUser(info || { email: 'Conta Google conectada' });
-        syncFromStorage();
-      })();
-    }
-  }, [authResponse, syncFromStorage]);
-
-  const handleGoogleLogout = async () => {
-    await clearGoogleSession();
-    setGoogleUser(null);
-  };
 
   const persist = (nextData) => {
     setAppData(nextData);
     saveAppData(nextData);
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      setBackupBusy(true);
+      await exportFullBackup(appData);
+    } catch (e) {
+      Alert.alert('Erro no backup', 'Não foi possível exportar o arquivo de backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    try {
+      setBackupBusy(true);
+      const merged = await importFullBackup(appData);
+      if (merged) {
+        setAppData(merged);
+        Alert.alert('Backup restaurado', 'Fichas, histórico completo e medidas foram mesclados.');
+      }
+    } catch (e) {
+      Alert.alert('Erro ao restaurar', 'Verifique se selecionou um arquivo .json válido do ForjaFit.');
+    } finally {
+      setBackupBusy(false);
+    }
   };
 
   const defaultRestSeconds = Number(appData?.defaultRestSeconds) || 60;
@@ -260,24 +254,25 @@ export default function App() {
               <View style={styles.accountWrap}>
                 <View style={styles.accountBar}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.accountLabel}>Google Drive (privado)</Text>
+                    <Text style={styles.accountLabel}>Backup Completo (offline/grátis)</Text>
                     <Text style={styles.accountEmail} numberOfLines={1}>
-                      {googleUser?.email || 'Não conectado (salvo só no celular)'}
+                      Fichas, histórico, rotas e medidas
                     </Text>
                   </View>
-                  {googleUser ? (
-                    <TouchableOpacity style={styles.logoutBtn} onPress={handleGoogleLogout}>
-                      <Text style={styles.logoutText}>Sair</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      style={[styles.loginBtn, !authRequest && styles.disabled]}
-                      disabled={!authRequest}
-                      onPress={() => promptGoogleAuth()}
-                    >
-                      <Text style={styles.loginText}>Entrar com Google</Text>
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    style={[styles.restoreBtn, backupBusy && styles.disabled]}
+                    disabled={backupBusy}
+                    onPress={handleImportBackup}
+                  >
+                    <Text style={styles.restoreText}>Restaurar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.loginBtn, backupBusy && styles.disabled]}
+                    disabled={backupBusy}
+                    onPress={handleExportBackup}
+                  >
+                    <Text style={styles.loginText}>Salvar</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
               {activeTab === 'treinos' && (
@@ -366,17 +361,17 @@ const styles = StyleSheet.create({
   accountBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     backgroundColor: COLORS.card,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 14,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: 12,
   },
   accountLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
-  accountEmail: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginTop: 1 },
+  accountEmail: { color: COLORS.text, fontSize: 12, fontWeight: '800', marginTop: 1 },
   loginBtn: {
     backgroundColor: COLORS.orange,
     paddingHorizontal: 12,
@@ -384,15 +379,15 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   loginText: { color: '#fff', fontSize: 12, fontWeight: '900' },
-  logoutBtn: {
-    backgroundColor: 'rgba(239,68,68,0.16)',
+  restoreBtn: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.45)',
-    paddingHorizontal: 12,
+    borderColor: COLORS.border,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
   },
-  logoutText: { color: '#fca5a5', fontSize: 12, fontWeight: '800' },
+  restoreText: { color: COLORS.text, fontSize: 12, fontWeight: '800' },
   disabled: { opacity: 0.5 },
   tabBar: { flexDirection: 'row', backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8 },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
