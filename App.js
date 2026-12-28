@@ -6,6 +6,7 @@ import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
 import { INITIAL_DATA } from './initialData';
 import { loadAppData, saveAppData } from './storage';
+import GoogleAccountBar from './GoogleAccountBar';
 import HomeScreen from './HomeScreen';
 import WorkoutScreen from './WorkoutScreen';
 import GpsCardioScreen from './GpsCardioScreen';
@@ -72,10 +73,14 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
+  const syncFromStorage = () => {
     loadAppData().then((loaded) => {
       if (loaded) setAppData(loaded);
     });
+  };
+
+  useEffect(() => {
+    syncFromStorage();
   }, []);
 
   const persist = (nextData) => {
@@ -220,6 +225,15 @@ export default function App() {
             )
           ) : (
             <>
+              <View style={styles.accountWrap}>
+                <GoogleAccountBar
+                  onAccountChanged={(user) => {
+                    if (user) {
+                      syncFromStorage();
+                    }
+                  }}
+                />
+              </View>
               {activeTab === 'treinos' && (
                 <HomeScreen
                   workouts={appData?.workouts || INITIAL_DATA.workouts}
@@ -302,6 +316,7 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.bg },
   body: { flex: 1 },
+  accountWrap: { paddingHorizontal: 14, paddingTop: 10 },
   tabBar: { flexDirection: 'row', backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8 },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
   tabText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600' },
