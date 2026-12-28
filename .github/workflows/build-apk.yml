@@ -25,7 +25,13 @@ jobs:
           java-version: 17
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Build expo-modules-core if needed
+        run: |
+          if [ -f node_modules/expo-modules-core/package.json ] && grep -q '"build"' node_modules/expo-modules-core/package.json; then
+            npm --prefix node_modules/expo-modules-core run build || true
+          fi
 
       - name: Generate native Android project
         env:
