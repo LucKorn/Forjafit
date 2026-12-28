@@ -8,9 +8,6 @@
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.forjafit.app"
-    },
-    "plugins": [
-      "expo-web-browser"
-    ]
+    }
   }
 }
