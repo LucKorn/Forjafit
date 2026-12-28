@@ -9,10 +9,7 @@ import {
   StyleSheet,
   Alert,
 } from 'react-native';
-import { Plus, Trash2, Edit3, Download, Upload, X, Check } from 'lucide-react-native';
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
-import * as DocumentPicker from 'expo-document-picker';
+import { Plus, Trash2, Edit3, Download, X, Check } from 'lucide-react-native';
 import { COLORS } from './colors';
 import { triggerLightTap } from './feedback';
 
@@ -60,7 +57,7 @@ const buildSyncedSets = (setsCount, weight, reps, restSeconds, existingSets = []
 export default function SheetsScreen({
   appData,
   onUpdateWorkouts,
-  onImportAllData,
+  onOpenBackup,
   autoOpenNew,
   onConsumeAutoOpen,
 }) {
@@ -275,33 +272,6 @@ export default function SheetsScreen({
     ]);
   };
 
-  const handleExport = async () => {
-    try {
-      const path = FileSystem.documentDirectory + 'forjafit_backup.json';
-      await FileSystem.writeAsStringAsync(path, JSON.stringify(appData, null, 2));
-      await Sharing.shareAsync(path);
-    } catch (e) {
-      Alert.alert('Erro', 'Não foi possível exportar o backup.');
-    }
-  };
-
-  const handleImport = async () => {
-    try {
-      const res = await DocumentPicker.getDocumentAsync({ type: 'application/json' });
-      if (res.canceled) return;
-      const content = await FileSystem.readAsStringAsync(res.assets[0].uri);
-      const parsed = JSON.parse(content);
-      if (!Array.isArray(parsed.workouts)) {
-        Alert.alert('Arquivo inválido', 'O JSON não contém uma estrutura válida de fichas.');
-        return;
-      }
-      if (onImportAllData) onImportAllData(parsed);
-      Alert.alert('Sucesso', 'Dados importados com sucesso!');
-    } catch (e) {
-      Alert.alert('Erro', 'Falha ao importar o arquivo JSON.');
-    }
-  };
-
   const startEditingExisting = (w) => {
     const copy = JSON.parse(JSON.stringify(w));
     if (copy.type === 'cardio' && copy.walkMin == null && copy.runMin == null) {
@@ -358,13 +328,9 @@ export default function SheetsScreen({
 
       <Text style={styles.sectionLabel}>BACKUP JSON</Text>
       <View style={styles.backupRow}>
-        <TouchableOpacity style={styles.backupBtn} onPress={handleExport}>
+        <TouchableOpacity style={styles.backupBtn} onPress={onOpenBackup}>
           <Download size={16} color={COLORS.orange} />
-          <Text style={styles.backupText}>Exportar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.backupBtn} onPress={handleImport}>
-          <Upload size={16} color={COLORS.blue} />
-          <Text style={styles.backupText}>Importar</Text>
+          <Text style={styles.backupText}>Gerenciar backup</Text>
         </TouchableOpacity>
       </View>
 
