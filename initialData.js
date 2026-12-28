@@ -1,4 +1,5 @@
 export const INITIAL_DATA = {
+  theme:'dark',goal:4,cardioGoal:150,
   workouts: [
     {
       id: 'w-treino-a',
@@ -143,15 +144,6 @@ export const INITIAL_DATA = {
     },
   ],
   history: [],
-  bodyProfile: {
-    heightCm: 177,
-    weightKg: 79,
-    armCm: 37,
-    chestCm: 103,
-    waistCm: 82.5,
-    abdomenCm: 85.5,
-    thighCm: 58,
-    calfCm: 38.5,
-  },
+  bodyProfile: {},
   bodyHistory: [],
 };
