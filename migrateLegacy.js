@@ -1,0 +1,36 @@
+import { dateKey } from './rpg';
+const arr=x=>Array.isArray(x)?x:[];
+const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const n=(v,f=0)=>v!==null&&v!==''&&Number.isFinite(Number(v))?Number(v):f;
+const positive=(v,f=0)=>Math.max(0,n(v,f));
+const stable=v=>Array.isArray(v)?v.map(stable):obj(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
+function hash(value){const s=JSON.stringify(stable(value));let a=2166136261,b=0x9e3779b9;for(let i=0;i<s.length;i++){a=Math.imul(a^s.charCodeAt(i),16777619);b=Math.imul(b^s.charCodeAt(i),2246822519);}return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);}
+function timestamp(x){const raw=x.start??x.end;if(typeof raw==='number'&&raw>0&&Number.isFinite(raw))return raw;
+  if(typeof x.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x.date))throw new Error('Registro legado sem data válida.');
+  const t=new Date(x.date+'T12:00:00').getTime();if(!Number.isFinite(t)||dateKey(t)!==x.date)throw new Error('Data inválida no backup legado.');return t;}
+function makeIds(items,prefix,identity=x=>x){const counts=new Map();return items.map((x,i)=>{const h=hash(identity(x)),count=counts.get(h)||0;counts.set(h,count+1);return prefix+'-'+h+'-'+count;});}
+function exercise(raw,index,saved=false){const e=typeof raw==='string'?{name:raw}:raw;if(!obj(e))throw new Error('Exercício inválido no arquivo antigo.');
+  const timed=e.type==='time', count=Math.min(1000,Math.max(1,Math.round(positive(e.count,arr(e.sets).length||3)))),target=positive(e.target,timed?30:12);
+  const sets=saved?arr(e.sets).map(s=>{if(!obj(s))throw new Error('Série inválida no arquivo antigo.');return {...s,weight:String(s.kg??s.weight??0),reps:String(timed?s.target??target:s.rep??s.reps??target),seconds:timed?positive(s.seconds):undefined,done:s.done===true};}):Array.from({length:count},(_,j)=>({weight:String(timed?0:e.seriesLoads?.[j]??e.loadKg??0),reps:String(timed?e.seriesTimes?.[j]??target:e.seriesReps?.[j]??target),done:false}));
+  return {...e,id:'legacy-ex-'+index,name:String(e.name||'Exercício'),isIsometric:timed,durationSeconds:timed?target:0,targetSets:saved?sets.length:count,setsCount:saved?sets.length:count,defaultWeight:positive(e.loadKg),defaultReps:target,reps:String(target),restSec:positive(e.restSec)||undefined,sets};
+}
+function energy(x){const e=x.energyEstimate;return obj(e)&&Number.isFinite(e.activeKcal)&&Number.isFinite(e.totalKcal)&&e.activeKcal>=0&&e.totalKcal>=e.activeKcal?{energyEstimate:e,caloriesActive:e.activeKcal,caloriesTotal:e.totalKcal,weightUsedKg:e.weightKg}:{};}
+const measureMap={peso:'weightKg',gordura:'bodyFatPct',musculo:'muscleMassKg',cintura:'waistCm',abdomen:'abdomenCm',peito:'chestCm',bracoD:'rightArmCm',bracoE:'leftArmCm',quadril:'hipCm',coxaD:'rightThighCm',coxaE:'leftThighCm',panturrilha:'calfCm',panturrilhaD:'rightCalfCm',panturrilhaE:'leftCalfCm',altura:'heightCm'};
+export function isLegacyBackup(x){return obj(x)&&Array.isArray(x.plans)&&Array.isArray(x.workouts)&&Array.isArray(x.cardio)&&Array.isArray(x.measures);}
+export function convertLegacyBackup(db){
+  if(!isLegacyBackup(db)||[db.plans,db.workouts,db.cardio,db.measures].some(a=>a.some(x=>!obj(x))))throw new Error('Arquivo GS/HTML inválido.');
+  const ids=makeIds(db.plans,'gs-plan',p=>[p.name,p.group]);const definitions=db.plans.map((p,i)=>{if(!Array.isArray(p.ex))throw new Error('Ficha antiga sem exercícios.');return {...p,id:ids[i],code:p.name,name:String(p.name||'Treino'),type:'strength',exercises:p.ex.map((e,j)=>exercise(e,j))};});
+  const order=[...new Set([...arr(db.queue).filter(i=>Number.isInteger(i)&&i>=0&&i<definitions.length),...definitions.map((_,i)=>i)])];
+  const strengthIds=makeIds(db.workouts,'gs-workout',w=>[w.date,w.start,w.end,w.name,w.ex]),cardioIds=makeIds(db.cardio,'gs-cardio',c=>[c.date,c.start,c.type,c.seconds,c.min,c.km,c.runId]),bodyIds=makeIds(db.measures,'gs-body');
+  const history=db.workouts.map((w,i)=>{if(!Array.isArray(w.ex))throw new Error('Treino antigo sem estrutura de exercícios.');const exercises=w.ex.map((e,j)=>exercise(e,j,true)),seconds=positive(w.durationSeconds,positive(w.min)*60);
+    const done=exercises.flatMap(e=>e.sets.filter(s=>s.done)),volume=exercises.filter(e=>!e.isIsometric).flatMap(e=>e.sets.filter(s=>s.done)).reduce((v,s)=>v+positive(s.weight)*positive(s.reps),0);
+    return {...w,id:strengthIds[i],type:'strength',workoutId:definitions[w.planIndex]?.id??definitions.find(p=>p.name===w.name)?.id??null,workoutName:w.name||'Treino',workoutCode:w.name||'',timestamp:timestamp(w),dateLabel:new Date(timestamp(w)).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),startedAt:w.start,endedAt:w.end,elapsedSec:seconds,durationMin:positive(w.min,seconds/60),completedSets:done.length,volumeKg:volume,exercises,...energy(w)};});
+  db.cardio.forEach((c,i)=>{const seconds=positive(c.seconds,positive(c.min)*60),km=positive(c.km),route=arr(c.route);
+    const routeCoords=route.filter(p=>Array.isArray(p)&&typeof p[0]==='number'&&typeof p[1]==='number'&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180).map(p=>({latitude:p[0],longitude:p[1],altitude:p[2],segment:p[3],meters:p[4],seconds:p[5]}));
+    const splits=arr(c.splits).map((p,j)=>Array.isArray(p)?{km:j+1,distanceKm:positive(p[0])/1000,timeSec:positive(p[1])}:p);
+    history.push({...c,id:c.runId?'gs-gps-'+c.runId:cardioIds[i],type:'cardio',activityType:c.type,mode:/corrida/i.test(c.type)?'run':'walk',workoutName:c.type||'Cardio',timestamp:timestamp(c),dateLabel:new Date(timestamp(c)).toLocaleDateString('pt-BR',{day:'2-digit',month:'short'}),heartRate:c.fc==null?undefined:positive(c.fc),startedAt:c.start,elapsedSec:seconds,durationMin:seconds/60,distanceKm:km,avgSpeedKmh:positive(c.speed,seconds?km*3600/seconds:0),avgPace:c.pace&&Number.isFinite(Number(c.pace))?(Math.floor(c.pace/60)+':'+String(Math.floor(c.pace%60)).padStart(2,'0')+' /km'):undefined,routeCoords,elevationPoints:routeCoords.map(p=>p.altitude).filter(v=>typeof v==='number'&&Number.isFinite(v)),splits,caloriesReported:c.cal==null?undefined:positive(c.cal),...energy(c)});});
+  const bodyHistory=db.measures.map((m,i)=>{const t=timestamp(m),converted={...m,id:bodyIds[i],timestamp:t,monthLabel:new Date(t).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})};for(const [k,v] of Object.entries(measureMap))if(m[k]!==''&&m[k]!=null&&Number.isFinite(Number(m[k])))converted[v]=Number(m[k]);
+    converted.armCm=converted.rightArmCm??converted.leftArmCm;converted.thighCm=converted.rightThighCm??converted.leftThighCm;converted.calfCm=converted.calfCm??converted.rightCalfCm??converted.leftCalfCm;if(converted.weightKg>0&&converted.heightCm>0)converted.bmi=(converted.weightKg/(converted.heightCm/100)**2).toFixed(1);return converted;}).sort((a,b)=>b.timestamp-a.timestamp);
+  const bodyProfile={};for(const m of bodyHistory.slice().reverse())for(const key of [...Object.values(measureMap),'armCm','thighCm','calfCm'])if(m[key]!=null)bodyProfile[key]=m[key];
+  return {workouts:order.map(i=>definitions[i]),history:history.sort((a,b)=>b.timestamp-a.timestamp),bodyHistory,bodyProfile,goal:Math.max(1,positive(db.goal,4)),cardioGoal:Math.max(1,positive(db.cardioGoal,150)),theme:db.theme==='light'?'light':'dark',defaultRestSeconds:Math.max(1,positive(db.restDefault,90)),legacySource:'ForjaFit-GS-HTML'};
+}
