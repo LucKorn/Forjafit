@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useCallback, Component } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Component } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, StatusBar, SafeAreaView, ScrollView, Alert,
 } from 'react-native';
 import * as Icons from 'lucide-react-native';
 import { COLORS } from './colors';
 import { INITIAL_DATA } from './initialData';
-import { loadAppData, saveAppData, exportFullBackup, importFullBackup } from './storage';
+import { loadAppData, saveAppData, getAutoBackupConfig, syncAutomaticBackup, preserveBeforeRestore } from './storage';
+import BackupPanel from './BackupPanel';
 import HomeScreen from './HomeScreen';
 import WorkoutScreen from './WorkoutScreen';
 import GpsCardioScreen from './GpsCardioScreen';
@@ -64,7 +65,17 @@ export default function App() {
   const [autoOpenNewSheet, setAutoOpenNewSheet] = useState(false);
   const [restSeconds, setRestSeconds] = useState(null);
   const [restTotal, setRestTotal] = useState(60);
-  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [localError, setLocalError] = useState('');
+  const [autoConfig, setAutoConfig] = useState(null);
+  const [autoError, setAutoError] = useState('');
+  const dataRef = useRef(INITIAL_DATA);
+  const generation = useRef(0);
+  // Serialize local changes and their external backup, including restore.
+  const persistQueue = useRef(Promise.resolve());
+
 
   useEffect(() => {
     KeepAwakeMod?.activateKeepAwakeAsync?.('forjafit-always-on').catch(() => {});
@@ -73,45 +84,70 @@ export default function App() {
     };
   }, []);
 
-  const syncFromStorage = useCallback(() => {
-    loadAppData().then((loaded) => {
-      if (loaded) setAppData(loaded);
-    });
+  const syncFromStorage = useCallback(async () => {
+    setReady(false);
+    setLoadError('');
+    try {
+      const loaded = await loadAppData();
+      const next = loaded || INITIAL_DATA;
+      dataRef.current = next;
+      setAppData(next);
+      try {
+        setAutoConfig(await getAutoBackupConfig());
+        setAutoError('');
+      } catch (e) {
+        setAutoError('Não foi possível ler a configuração do backup automático.');
+      }
+      setReady(true);
+    } catch (e) {
+      setLoadError('Não foi possível ler seus dados. Nenhum dado foi substituído. ' + (e?.message || ''));
+    }
   }, []);
 
-  useEffect(() => {
-    syncFromStorage();
-  }, [syncFromStorage]);
+  useEffect(() => { syncFromStorage(); }, [syncFromStorage]);
+
+  const updateAuto = async (snapshot) => {
+    try {
+      const config = await syncAutomaticBackup(snapshot);
+      setAutoConfig(config);
+      setAutoError('');
+    } catch (e) {
+      setAutoError('Cópia automática não atualizada. Confira a pasta e tente novamente.');
+    }
+  };
 
   const persist = (nextData) => {
+    dataRef.current = nextData;
     setAppData(nextData);
-    saveAppData(nextData);
-  };
-
-  const handleExportBackup = async () => {
-    try {
-      setBackupBusy(true);
-      await exportFullBackup(appData);
-    } catch (e) {
-      Alert.alert('Erro no backup', 'Não foi possível exportar o arquivo de backup.');
-    } finally {
-      setBackupBusy(false);
-    }
-  };
-
-  const handleImportBackup = async () => {
-    try {
-      setBackupBusy(true);
-      const merged = await importFullBackup(appData);
-      if (merged) {
-        setAppData(merged);
-        Alert.alert('Backup restaurado', 'Fichas, histórico completo e medidas foram mesclados.');
+    const currentGeneration = ++generation.current;
+    const task = persistQueue.current.catch(() => {}).then(async () => {
+      try {
+        await saveAppData(nextData);
+        if (currentGeneration === generation.current) setLocalError('');
+      } catch (e) {
+        if (currentGeneration === generation.current) {
+          setLocalError('Não foi possível salvar os dados no aparelho. Exporte uma cópia antes de fechar o app.');
+          Alert.alert('Dados ainda não salvos', 'Abra Backup para exportar uma cópia dos seus dados ou tentar salvar novamente.');
+        }
+        return false;
       }
-    } catch (e) {
-      Alert.alert('Erro ao restaurar', 'Verifique se selecionou um arquivo .json válido do ForjaFit.');
-    } finally {
-      setBackupBusy(false);
-    }
+      await updateAuto(nextData);
+      return true;
+    });
+    persistQueue.current = task;
+    return task;
+  };
+
+  const handleRestore = async (nextData) => {
+    await persistQueue.current.catch(() => {});
+    // The old state stays active until the new state has been saved locally.
+    await preserveBeforeRestore(dataRef.current);
+    await saveAppData(nextData);
+    dataRef.current = nextData;
+    setAppData(nextData);
+    generation.current++;
+    setLocalError('');
+    await updateAuto(nextData);
   };
 
   const defaultRestSeconds = Number(appData?.defaultRestSeconds) || 60;
@@ -120,7 +156,7 @@ export default function App() {
     const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) return;
     const safe = Math.max(1, Math.min(3600, parsed));
-    persist({ ...appData, defaultRestSeconds: safe });
+    persist({ ...dataRef.current, defaultRestSeconds: safe });
     if (restSeconds !== null) {
       setRestTotal(safe);
       setRestSeconds(safe);
@@ -159,11 +195,11 @@ export default function App() {
   };
 
   const handleFinishWorkout = (sessionRecord) => {
-    const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
-    const nextWorkouts = rotateWorkoutsQueue(appData?.workouts, sessionRecord, activeWorkout);
+    const currentHistory = Array.isArray(dataRef.current?.history) ? dataRef.current.history : [];
+    const nextWorkouts = rotateWorkoutsQueue(dataRef.current?.workouts, sessionRecord, activeWorkout);
 
     persist({
-      ...appData,
+      ...dataRef.current,
       workouts: nextWorkouts,
       history: [sessionRecord, ...currentHistory],
     });
@@ -173,14 +209,14 @@ export default function App() {
   };
 
   const handleDeleteSession = (sessionId) => {
-    const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
-    persist({ ...appData, history: currentHistory.filter((item) => item.id !== sessionId) });
+    const currentHistory = Array.isArray(dataRef.current?.history) ? dataRef.current.history : [];
+    persist({ ...dataRef.current, history: currentHistory.filter((item) => item.id !== sessionId) });
   };
 
   const handleClearMonthHistory = (month, year) => {
-    const currentHistory = Array.isArray(appData?.history) ? appData.history : [];
+    const currentHistory = Array.isArray(dataRef.current?.history) ? dataRef.current.history : [];
     persist({
-      ...appData,
+      ...dataRef.current,
       history: currentHistory.filter((item) => {
         const d = new Date(item?.timestamp || 0);
         return !(d.getMonth() === month && d.getFullYear() === year);
@@ -189,9 +225,9 @@ export default function App() {
   };
 
   const handleSaveBodyMonth = (record) => {
-    const currentBody = Array.isArray(appData?.bodyHistory) ? appData.bodyHistory : [];
+    const currentBody = Array.isArray(dataRef.current?.bodyHistory) ? dataRef.current.bodyHistory : [];
     const nextProfile = {
-      ...(appData?.bodyProfile || INITIAL_DATA.bodyProfile),
+      ...(dataRef.current?.bodyProfile || INITIAL_DATA.bodyProfile),
       heightCm: record.heightCm,
       weightKg: record.weightKg,
       armCm: record.armCm,
@@ -201,15 +237,15 @@ export default function App() {
       thighCm: record.thighCm,
       calfCm: record.calfCm,
     };
-    persist({ ...appData, bodyProfile: nextProfile, bodyHistory: [record, ...currentBody] });
+    persist({ ...dataRef.current, bodyProfile: nextProfile, bodyHistory: [record, ...currentBody] });
   };
 
   const handleDeleteBodyRecord = (entryId) => {
-    const currentBody = Array.isArray(appData?.bodyHistory) ? appData.bodyHistory : [];
-    persist({ ...appData, bodyHistory: currentBody.filter((item) => item.id !== entryId) });
+    const currentBody = Array.isArray(dataRef.current?.bodyHistory) ? dataRef.current.bodyHistory : [];
+    persist({ ...dataRef.current, bodyHistory: currentBody.filter((item) => item.id !== entryId) });
   };
 
-  const handleClearBodyHistory = () => persist({ ...appData, bodyHistory: [] });
+  const handleClearBodyHistory = () => persist({ ...dataRef.current, bodyHistory: [] });
 
   const startRest = (sec) => {
     const parsed = parseInt(String(sec ?? '').replace(/\D/g, ''), 10);
@@ -223,6 +259,20 @@ export default function App() {
     setRestSeconds(null);
     setActiveTab('treinos');
   };
+
+  if (!ready) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.errBox}>
+          <Text style={styles.errTitle}>{loadError ? 'Atenção aos seus dados' : 'Carregando ForjaFit…'}</Text>
+          {!!loadError && <>
+            <Text style={styles.errMsg}>{loadError}</Text>
+            <TouchableOpacity style={styles.errBtn} onPress={syncFromStorage}><Text style={styles.errBtnText}>TENTAR NOVAMENTE</Text></TouchableOpacity>
+          </>}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <ErrorBoundary onReset={resetToHome}>
@@ -254,24 +304,13 @@ export default function App() {
               <View style={styles.accountWrap}>
                 <View style={styles.accountBar}>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.accountLabel}>Backup Completo (offline/grátis)</Text>
-                    <Text style={styles.accountEmail} numberOfLines={1}>
-                      Fichas, histórico, rotas e medidas
+                    <Text style={styles.accountLabel}>BACKUP DOS TREINOS</Text>
+                    <Text style={[styles.accountEmail, (autoError || localError) && {color: COLORS.amber}]} numberOfLines={2}>
+                      {localError ? 'Dados ainda não salvos' : autoError ? 'Verificar backup automático' : autoConfig ? 'Cópia automática ativa' : 'Fichas, histórico, rotas e medidas'}
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    style={[styles.restoreBtn, backupBusy && styles.disabled]}
-                    disabled={backupBusy}
-                    onPress={handleImportBackup}
-                  >
-                    <Text style={styles.restoreText}>Restaurar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.loginBtn, backupBusy && styles.disabled]}
-                    disabled={backupBusy}
-                    onPress={handleExportBackup}
-                  >
-                    <Text style={styles.loginText}>Salvar</Text>
+                  <TouchableOpacity style={styles.loginBtn} onPress={() => setBackupOpen(true)}>
+                    <Text style={styles.loginText}>Backup</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -293,8 +332,8 @@ export default function App() {
               {activeTab === 'fichas' && (
                 <SheetsScreen
                   appData={appData}
-                  onUpdateWorkouts={(workouts) => persist({ ...appData, workouts })}
-                  onImportAllData={(imported) => persist(imported)}
+                  onUpdateWorkouts={(workouts) => persist({ ...dataRef.current, workouts })}
+                  onOpenBackup={() => setBackupOpen(true)}
                   autoOpenNew={autoOpenNewSheet}
                   onConsumeAutoOpen={() => setAutoOpenNewSheet(false)}
                 />
@@ -322,7 +361,7 @@ export default function App() {
               const safe = Math.min(3600, parsed);
               setRestTotal(safe);
               setRestSeconds(safe);
-              persist({ ...appData, defaultRestSeconds: safe });
+              persist({ ...dataRef.current, defaultRestSeconds: safe });
             }}
             onDismiss={() => setRestSeconds(null)}
             onTick={() => setRestSeconds((prev) => (prev !== null && prev > 0 ? prev - 1 : 0))}
@@ -349,6 +388,19 @@ export default function App() {
             </TouchableOpacity>
           </View>
         )}
+        {backupOpen && <BackupPanel
+          visible={backupOpen}
+          onClose={() => setBackupOpen(false)}
+          getData={() => dataRef.current}
+          awaitPending={() => persistQueue.current.catch(() => {})}
+          onRestore={handleRestore}
+          onRetryLocal={() => persist(dataRef.current)}
+          localError={localError}
+          autoConfig={autoConfig}
+          autoError={autoError}
+          onAutoConfig={setAutoConfig}
+          onAutoError={setAutoError}
+        />}
       </SafeAreaView>
     </ErrorBoundary>
   );
@@ -379,16 +431,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   loginText: { color: '#fff', fontSize: 12, fontWeight: '900' },
-  restoreBtn: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  restoreText: { color: COLORS.text, fontSize: 12, fontWeight: '800' },
-  disabled: { opacity: 0.5 },
   tabBar: { flexDirection: 'row', backgroundColor: COLORS.card, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8 },
   tabItem: { flex: 1, alignItems: 'center', gap: 3 },
   tabText: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600' },
