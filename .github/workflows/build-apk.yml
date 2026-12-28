@@ -34,28 +34,28 @@ jobs:
           NODE_OPTIONS: '--no-experimental-require-module'
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Fix Kotlin version for Compose Compiler
+      - name: Fix Compose Compiler and Kotlin compatibility
         run: |
-          python3 - <<'EOF'
-          from pathlib import Path
-          targets = [
-              Path("android/gradle.properties"),
-              Path("android/build.gradle"),
-              Path("android/settings.gradle"),
-              Path("android/app/build.gradle"),
-          ]
-          for p in targets:
-              if p.exists():
-                  txt = p.read_text(encoding="utf-8")
-                  if "1.9.24" in txt:
-                      p.write_text(txt.replace("1.9.24", "1.9.25"), encoding="utf-8")
-                      print(f"Atualizado: {p}")
+          echo "" >> android/gradle.properties
+          echo "android.kotlinVersion=1.9.25" >> android/gradle.properties
+          echo "expo.kotlinVersion=1.9.25" >> android/gradle.properties
+          cat <<'EOF' >> android/build.gradle
+
+          subprojects {
+              tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                  kotlinOptions {
+                      freeCompilerArgs += [
+                          "-P",
+                          "plugin:androidx.compose.compiler.plugins.kotlin:suppressKotlinVersionCompatibilityCheck=1.9.24"
+                      ]
+                  }
+              }
+          }
           EOF
-          grep -rn "1\.9\.24\|1\.9\.25" android/gradle.properties android/build.gradle android/settings.gradle 2>/dev/null || true
 
       - name: Build Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease -PkotlinVersion=1.9.25 --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
