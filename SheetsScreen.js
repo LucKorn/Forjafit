@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Plus, Trash2, Edit3, Download, X, Check } from 'lucide-react-native';
-import { COLORS } from './colors';
+import { useThemeStyles } from './Theme';
 import { triggerLightTap } from './feedback';
 
 const hydrateExerciseDrafts = (ex) => {
@@ -61,6 +61,7 @@ export default function SheetsScreen({
   autoOpenNew,
   onConsumeAutoOpen,
 }) {
+  const {colors:COLORS,styles}=useThemeStyles(makeStyles);
   const [editingWorkout, setEditingWorkout] = useState(null);
   const workouts = Array.isArray(appData?.workouts) ? appData.workouts : [];
 
@@ -647,7 +648,7 @@ export default function SheetsScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = COLORS => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   content: { padding: 14, paddingBottom: 32 },
   headerRow: {
