@@ -18,3 +18,9 @@ export const COLORS = {
   red: '#ef4444',
   redDim: 'rgba(239, 68, 68, 0.16)',
 };
+
+export const LIGHT_COLORS = {
+  ...COLORS, bg:'#f3f5f8',card:'#ffffff',cardElevated:'#edf1f5',border:'#dce3ec',borderLight:'#cbd5e1',
+  text:'#182335',textSecondary:'#48576b',textMuted:'#64748b',orange:'#c85008',orangeDim:'#fff1e7',orangeBorder:'#f6b489',
+  green:'#087f57',greenDim:'#e2f6ec',blue:'#2563eb',blueDim:'#e4edfe',amber:'#a65b06',red:'#b91c1c',redDim:'#fee2e2'
+};
